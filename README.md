@@ -4,7 +4,7 @@ World of Warcraft addons for the WoW Forever client (interface 16001).
 
 | Addon | Description |
 | --- | --- |
-| [QuestMobMarker](addons/QuestMobMarker) | Quest icon above enemy nameplates for mobs you still need, with optional auto lock-on. |
+| [QuestMobMarker](addons/QuestMobMarker) | Quest icon above enemy nameplates for mobs you still need. |
 
 ## Setup
 
