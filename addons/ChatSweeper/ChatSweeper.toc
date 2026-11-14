@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: ChatSweeper
+## Notes: Deletes short-lived chat messages (loot, XP, reputation, ...) from chat windows after a delay you set per message type.
+## Author: Danaj
+## Version: @project-version@
+## SavedVariables: ChatSweeperDB
+## IconTexture: Interface\Icons\INV_Misc_Note_01
+
+Data.lua
+Core.lua
+Options.lua

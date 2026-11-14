@@ -19,7 +19,15 @@
         "SlashCmdList",
         "Settings",
         "TooltipUtil",
-        "FauxScrollFrame_GetOffset"
+        "FauxScrollFrame_GetOffset",
+        "ChatTypeInfo",
+        "ChatTypeGroup",
+        "DEFAULT_CHAT_FRAME",
+        "ChatFrame1",
+        "NUM_CHAT_WINDOWS",
+        "CHAT_FRAMES",
+        "FCF_OpenTemporaryWindow",
+        "FCF_GetChatWindowInfo"
     ],
     "Lua.type.weakUnionCheck": true
 }
