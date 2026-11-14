@@ -1,0 +1,13 @@
+* text=auto
+*.lua text eol=lf
+*.toc text eol=lf
+*.xml text eol=lf
+*.md  text eol=lf
+*.yml text eol=lf
+*.ps1 text eol=crlf
+*.tga binary
+*.blp binary
+*.png binary
+*.ogg binary
+*.mp3 binary
+*.ttf binary
