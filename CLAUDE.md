@@ -24,6 +24,15 @@ The deploy target is the **`WOW_ADDONS`** environment variable, which points at 
 
 On this machine it is `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`. Saved variables are in `_forever_\WTF\Account\<id>\SavedVariables\<Name>.lua` (`WTF` sits next to `Interface`). Other third-party addons in that folder (ImprovedForever, Leatrix_Maps, RareScanner, Auctionator, ...) are useful references for what works on this client. Read them, but never edit them; CurseForge manages them.
 
+## Blizzard UI source and API reference (exported from this client)
+
+The user exported the client's own UI code to `_forever_\BlizzardInterfaceCode\Interface\AddOns\`, which is `$env:WOW_ADDONS\..\..\BlizzardInterfaceCode\Interface\AddOns`. It matches this exact client build, so **search it before guessing** how an API or Blizzard frame behaves:
+
+- `Blizzard_APIDocumentationGenerated/*Documentation.lua` documents every `C_*` namespace, function, event and enum available on this client, with arguments, return values and whether it's protected/secret (e.g. `NamePlateDocumentation.lua`, `QuestLogDocumentation.lua`, `TooltipInfoDocumentation.lua`). If a function isn't there, assume it doesn't exist on Forever.
+- The other `Blizzard_*` folders hold the real FrameXML Lua/XML. Use them for templates (`UICheckButtonTemplate`, `SecureActionButtonTemplate`), mixins, and how Blizzard frames like nameplates and the quest log are built and named.
+
+It's read-only reference material outside the repo. Never edit or copy it into the repo. It goes stale when the client patches; if the build in `.build.info` changes, ask the user to re-export (`exportInterfaceFiles code` at the login-screen console).
+
 ## Target client facts
 
 - Interface `16001` = client 1.60.1. It runs the **modern (retail-style) API**: `C_QuestLog`, `C_NamePlate`, `C_TooltipInfo`, `Settings.RegisterCanvasLayoutCategory`, `Menu.ModifyMenu`, `C_AddOns`, etc. Classic-era globals like `GetQuestLogTitle` may not exist.
@@ -63,7 +72,7 @@ Linking into the game folder is outside the repo, so it's the user's call. Run `
 
 ## Checks before committing
 
-- Run `luacheck .` if it's installed (CI runs it regardless). There is no local Lua toolchain by default, so take extra care with syntax.
+- Run `luacheck .` from the repo root (installed at `C:\Users\Danaj\bin\luacheck.exe`; CI runs it too). It must report 0 warnings / 0 errors.
 - Check that new intentional globals are listed in `.luacheckrc` and new files are listed in the TOC in load order.
 - Add a line to the addon's `CHANGELOG.md` under `## Unreleased`.
 

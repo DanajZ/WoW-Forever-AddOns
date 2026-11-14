@@ -1,6 +1,6 @@
 ## Interface: 16001, 120105, 120007, 11509, 50504
 ## Title: QuestMobMarker
-## Notes: Shows a quest icon above enemy nameplates for mobs you need for quests, with optional auto lock-on.
+## Notes: Shows a quest icon above enemy nameplates for mobs you need for quests.
 ## Author: Danaj
 ## Version: @project-version@
 ## SavedVariables: QuestMobMarkerDB

@@ -22,8 +22,7 @@ globals = {
 
 files["addons/QuestMobMarker/"] = {
 	globals = {
-		"QuestMobMarker", "QuestMobMarkerDB", "QuestMobMarker_ToggleAuto",
+		"QuestMobMarker", "QuestMobMarkerDB",
 		"SLASH_QUESTMOBMARKER1", "SLASH_QUESTMOBMARKER2",
-		"BINDING_HEADER_QUESTMOBMARKER", "BINDING_NAME_QMM_TOGGLEAUTO",
 	},
 }
