@@ -26,3 +26,10 @@ files["addons/QuestMobMarker/"] = {
 		"SLASH_QUESTMOBMARKER1", "SLASH_QUESTMOBMARKER2",
 	},
 }
+
+files["addons/ChatSweeper/"] = {
+	globals = {
+		"ChatSweeperDB",
+		"SLASH_CHATSWEEPER1", "SLASH_CHATSWEEPER2",
+	},
+}
