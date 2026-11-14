@@ -1,0 +1,79 @@
+# CLAUDE.md
+
+Monorepo of World of Warcraft addons targeting **WoW Forever** (Blizzard product `wowf`, client 1.60.x, TOC interface `16001`). Each addon lives in `addons/<Name>/`. Deployment is local only: addons are linked into the game's AddOns folder on this machine. There is no CurseForge or other publishing pipeline.
+
+## Repo layout
+
+```
+addons/<Name>/          one folder per addon; folder name == TOC name
+  <Name>.toc            metadata + load order
+  *.lua / *.xml         code
+  Bindings.xml          optional; loaded automatically by the client (not listed in the TOC)
+  CHANGELOG.md          human-readable history (not shipped in zips)
+scripts/
+  Link-Addon.ps1        deploy: junction addons/<Name> into $env:WOW_ADDONS
+  Package-Addon.ps1     build dist/<Name>-<version>.zip for sharing by hand
+.github/workflows/
+  lint.yml              luacheck on push/PR
+.luacheckrc             lint rules; per-addon allowed globals go here
+```
+
+## Deploy location
+
+The deploy target is the **`WOW_ADDONS`** environment variable, which points at the game's `Interface\AddOns` folder. Never hardcode a game path in scripts or docs; read `$env:WOW_ADDONS` (scripts may accept an `-AddOnsPath` override). Scripts must fail with a clear message when it's unset rather than falling back to a guessed path.
+
+On this machine it is `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`. Saved variables are in `_forever_\WTF\Account\<id>\SavedVariables\<Name>.lua` (`WTF` sits next to `Interface`). Other third-party addons in that folder (ImprovedForever, Leatrix_Maps, RareScanner, Auctionator, ...) are useful references for what works on this client. Read them, but never edit them; CurseForge manages them.
+
+## Target client facts
+
+- Interface `16001` = client 1.60.1. It runs the **modern (retail-style) API**: `C_QuestLog`, `C_NamePlate`, `C_TooltipInfo`, `Settings.RegisterCanvasLayoutCategory`, `Menu.ModifyMenu`, `C_AddOns`, etc. Classic-era globals like `GetQuestLogTitle` may not exist.
+- The flavor's internal name is `camelot`: a flavor-specific TOC would be `<Name>_Camelot.toc`. A single `<Name>.toc` with a multi-value `## Interface:` line is the norm here.
+- Nameplates are **restricted**: anchoring to them works, but measuring them (`GetTop`, `GetHeight`) errors. Wrap any such access in `pcall`.
+- Lua is 5.1 (WoW flavor): no `goto`, no integer division `//`, no `utf8` library. Use `bit`, `strsplit`, `wipe`, `tinsert`, etc.
+- Don't guess about API availability on this client. Feature-detect (`if C_Foo and C_Foo.Bar then`), and when unsure say so and ask the user to check in-game with `/dump C_Foo` rather than assuming.
+
+## Addon code conventions
+
+- Start every file with `local ADDON_NAME, ns = ...` and share state between files through `ns`. Expose at most one global table named after the addon, and only if other addons or keybindings need it.
+- **No accidental globals.** Everything is `local` unless it truly has to be global (SavedVariables, `SLASH_*`, `BINDING_*`, functions called from `Bindings.xml`). Add each intentional global to that addon's block in `.luacheckrc`.
+- Prefix every named frame and global with the addon name (or a short unique tag like `QMM`) to avoid collisions.
+- SavedVariables: declare them in the TOC, initialize them on `ADDON_LOADED` for `ADDON_NAME`, and merge in a `defaults` table so new options get default values for existing users. Never assume a saved table has the current shape.
+- Build UI on `PLAYER_LOGIN`. Register heavy runtime events only after that.
+- **Combat lockdown:** secure frames, attributes, bindings and protected functions (`TargetUnit`, `CastSpell`, `SetOverrideBinding*` on secure frames, `SetCVar` for some CVars) can't change while `InCombatLockdown()` is true. Guard with `InCombatLockdown()` and defer to `PLAYER_REGEN_ENABLED`. Addons cannot target or cast on their own. They can only prepare a `SecureActionButtonTemplate` that the player clicks or presses a key for.
+- Throttle `OnUpdate` work with an elapsed-time accumulator. Never scan every frame.
+- Wrap calls to flaky or client-specific APIs in `pcall`. Keep the last error somewhere a `/<cmd> debug` command can print it. Errors in a WoW event handler otherwise disappear or spam the user.
+- Each addon should have a slash command with `help` and `debug` subcommands. `debug` prints internal state, which is the main way to diagnose issues the user reports.
+- Style: tabs for indentation in Lua/TOC/XML, `PascalCase` for functions, `camelCase` for locals and fields, `UPPER_SNAKE` for constants. Use section banners like the existing code does.
+
+## TOC rules
+
+- `## Interface:` takes a comma-separated list. `16001` must always be included. Extra flavors are fine if the code feature-detects.
+- `## Version: @project-version@`: `Package-Addon.ps1` replaces this at build time. In the linked dev install it shows literally, which is expected.
+- Use `## IconTexture:` and `## Notes:` for the in-game addon list.
+
+## Dev loop
+
+1. One-time per addon: `powershell -ExecutionPolicy Bypass -File scripts\Link-Addon.ps1 -Name <Name>` creates a junction in `$env:WOW_ADDONS`, so the game loads straight from the repo. An existing real folder is moved to `AddOns.backup\`, never deleted. Omit `-Name` to link every addon. `-Unlink` removes the junction.
+2. Edit code. In-game: `/reload` picks up Lua/XML changes. **Adding or renaming files or changing the TOC needs a full client restart.**
+3. Debug tools in-game: `/console scriptErrors 1` (or the BugSack/BugGrabber addons), `/dump <expr>`, `/fstack` (frame under the mouse), `/etrace` (event trace), and the addon's own `/<cmd> debug`.
+
+Claude cannot run the game. After a change, tell the user exactly what to test in-game and what output to expect, and ask for `/dump` or `debug` output instead of guessing at runtime behavior. Don't claim something works in-game when it has only been reviewed.
+
+Linking into the game folder is outside the repo, so it's the user's call. Run `Link-Addon.ps1` only when asked, and never delete anything in the AddOns folder.
+
+## Checks before committing
+
+- Run `luacheck .` if it's installed (CI runs it regardless). There is no local Lua toolchain by default, so take extra care with syntax.
+- Check that new intentional globals are listed in `.luacheckrc` and new files are listed in the TOC in load order.
+- Add a line to the addon's `CHANGELOG.md` under `## Unreleased`.
+
+## Versioning and zips
+
+- To mark a version, rename `## Unreleased` in the addon's `CHANGELOG.md` to the version, then `git tag <Name>/v<x.y.z>`.
+- `powershell -ExecutionPolicy Bypass -File scripts\Package-Addon.ps1 -Name <Name>` writes `dist/<Name>-<version>.zip` (layout `<Name>/...`, the version taken from the latest `<Name>/v*` tag). Use it to share an addon or install it by hand on another machine.
+
+Never commit or tag on the user's behalf unless they ask.
+
+## Adding a new addon
+
+Create `addons/<Name>/` with `<Name>.toc` and the Lua files, plus a `CHANGELOG.md`. Add a `files["addons/<Name>/"]` block to `.luacheckrc`, then (when the user wants it deployed) run `Link-Addon.ps1 -Name <Name>`.

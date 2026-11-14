@@ -1,0 +1,7 @@
+<Bindings>
+	<Binding name="QMM_TOGGLEAUTO" header="QUESTMOBMARKER">
+		QuestMobMarker_ToggleAuto()
+	</Binding>
+	<Binding name="CLICK QMMTargetButton:LeftButton">
+	</Binding>
+</Bindings>
