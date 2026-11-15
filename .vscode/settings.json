@@ -43,7 +43,17 @@
         "InputUtil",
         "SetItemButtonDesaturated",
         "ColorPickerFrame",
-        "BagItemSearchBox"
+        "BagItemSearchBox",
+        "PlayerFrame",
+        "CooldownFrame_SetDisplayAsPercentage",
+        "PlayerName",
+        "UnitFrame_UpdateTooltip",
+        "EditModeSystemSettingsDialog",
+        "MainStatusTrackingBarContainer",
+        "SecondaryStatusTrackingBarContainer",
+        "GameTooltip_SetTitle",
+        "GameTooltip_AddNormalLine",
+        "SOUNDKIT"
     ],
     "Lua.type.weakUnionCheck": true
 }
