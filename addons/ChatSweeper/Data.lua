@@ -103,6 +103,8 @@ ns.DEFAULT_ON = {
 	OPENING = true, PET_INFO = true, COMBAT_MISC_INFO = true,
 }
 
--- A delay of 0 means "when the line has faded": the chat window's own
--- visible time + fade duration.
-ns.DELAY_WHEN_FADED = 0
+-- Each type has two optional triggers; a line is deleted at whichever comes first:
+--   fade  = true: once the line has faded out of the chat window
+--   delay = N > 0: N seconds after the line arrived (0 = off)
+ns.DEFAULT_FADE = true
+ns.DEFAULT_DELAY = 0

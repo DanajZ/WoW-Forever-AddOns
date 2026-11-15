@@ -2,12 +2,12 @@ local ADDON_NAME, ns = ...
 
 -- ChatSweeper
 -- Chat lines of selected message types are shown normally, then deleted from
--- the chat window once they are older than a per-type delay (by default: as
--- soon as the line has faded out).
+-- the chat window once they have faded out and/or a per-type number of seconds
+-- after they arrived, whichever comes first.
 --
 -- How it works: every chat window's AddMessage is post-hooked. Messages from
 -- chat events carry ChatTypeInfo[type].id as their first extra argument, so we
--- know their type. Lines we want gone are queued with an expiry time; a 1 s
+-- know their type. Lines we want gone are queued with their timing; a 1 s
 -- ticker removes expired lines with the window's public
 -- RemoveMessagesByPredicate API. Lines from chat events also carry a unique
 -- eventArgs table, which lets us delete exactly the right line; other lines
@@ -16,6 +16,7 @@ local ADDON_NAME, ns = ...
 local PREFIX = "|cff33ccffChatSweeper:|r "
 local SWEEP_INTERVAL = 1
 local MAX_QUEUE = 1000
+local RECENT_MAX = 50
 
 ns.stats = { hooked = 0, queued = 0, removed = 0, missed = 0, paused = 0 }
 
@@ -33,7 +34,7 @@ local defaults = {
 	enabled = true,
 	pauseWhenScrolled = true,
 	windows = {},   -- [frameName] = false to leave that window alone
-	types = {},     -- [key] = { on = bool, delay = seconds (0 = when faded) }
+	types = {},     -- [key] = { on = bool, fade = bool, delay = seconds (0 = off) }
 }
 
 local function CopyDefaults(src, dst)
@@ -59,7 +60,11 @@ local function InitDB()
 				db.types[e.key] = t
 			end
 			if t.on == nil then t.on = ns.DEFAULT_ON[e.key] or false end
-			if type(t.delay) ~= "number" or t.delay < 0 then t.delay = ns.DELAY_WHEN_FADED end
+			if type(t.delay) ~= "number" or t.delay < 0 then t.delay = ns.DEFAULT_DELAY end
+			-- Saves from before the fade option: delay 0 meant "when faded", N meant "after N s".
+			if t.fade == nil then t.fade = (t.delay == 0) and ns.DEFAULT_FADE end
+			-- A type with neither trigger would never be deleted; fall back to "when faded".
+			if not t.fade and t.delay <= 0 then t.fade = true end
 		end
 	end
 	ns.db = db
@@ -118,9 +123,10 @@ end
 ---------------------------------------------------------------------------
 -- Tracking new lines
 ---------------------------------------------------------------------------
-local queues = {}     -- [chatFrame] = { {expire=, typeID=, text=, token=}, ... }
+local queues = {}     -- [chatFrame] = { {added=, deadline=, fade=, typeID=, text=, token=}, ... }
 local hooked = {}     -- [chatFrame] = true
-local recent = {}     -- last few lines seen (debug)
+local recent = {}     -- last RECENT_MAX typed lines seen, newest last (/csweep recent)
+ns.recent = recent
 ns.queues = queues
 
 local function IsSecret(v)
@@ -132,43 +138,109 @@ local function WindowEnabled(frame)
 	return not (name and ns.db.windows[name] == false)
 end
 
-local function DelayFor(frame, setting)
-	local d = setting.delay or 0
-	if d <= 0 then
-		local visible = frame.GetTimeVisible and frame:GetTimeVisible() or 120
-		local fade = frame.GetFadeDuration and frame:GetFadeDuration() or 3
-		d = (visible or 120) + (fade or 3)
+-- Seconds a line stays visible plus its fade-out, per the window's settings.
+local function FadeSeconds(frame)
+	local visible = frame.GetTimeVisible and frame:GetTimeVisible() or 120
+	local fade = frame.GetFadeDuration and frame:GetFadeDuration() or 3
+	return (visible or 120) + (fade or 3)
+end
+
+-- When a line added at `added` has fully faded. Hovering, scrolling or clicking
+-- the window resets every line's fade (ScrollingMessageFrame's
+-- overrideFadeTimestamp), so a line on screen again is not deleted under you.
+-- Windows with fading turned off use the plain visible + fade time.
+local function FadedAt(frame, added)
+	local start = added
+	local fading = not frame.GetFading or frame:GetFading()
+	if fading then
+		local ok, reset = pcall(function() return frame.overrideFadeTimestamp end)
+		if ok and not IsSecret(reset) and type(reset) == "number" and reset > start then start = reset end
 	end
-	return d
+	return start + FadeSeconds(frame)
+end
+
+-- deadline (or nil) and fade flag for a line of this type arriving at `now`.
+local function Timing(setting, now)
+	local delay = setting.delay or 0
+	local deadline = delay > 0 and (now + delay) or nil
+	return deadline, (setting.fade or not deadline) and true or false
+end
+
+-- When a queued line is due: the earlier of its deadline and its fade-out.
+local function DueAt(frame, e)
+	local t = e.deadline or math.huge
+	if e.fade then t = math.min(t, FadedAt(frame, e.added)) end
+	return t
+end
+
+-- Short plain-text preview of a chat line: strips colours, textures and link
+-- markup (keeping the [link text]), cut to PREVIEW_LEN without splitting a UTF-8 char.
+local PREVIEW_LEN = 50
+local function Preview(text)
+	if type(text) ~= "string" then return "" end
+	text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+		:gsub("|H.-|h(.-)|h", "%1"):gsub("|T.-|t", ""):gsub("|A.-|a", "")
+	if #text > PREVIEW_LEN then
+		text = text:sub(1, PREVIEW_LEN - 3):gsub("[\192-\255][\128-\191]*$", "") .. "..."
+	end
+	return text
+end
+
+local function Remember(frame, typeID, key, status, text)
+	recent[#recent + 1] = {
+		at = date("%H:%M:%S"), frame = frame, typeID = typeID, key = key, status = status, text = Preview(text),
+	}
+	if #recent > RECENT_MAX then table.remove(recent, 1) end
 end
 
 local function OnAddMessage(frame, text, r, g, b, typeID, accessID, lineTypeID, event, eventArgs)
 	local db = ns.db
-	if not (db and db.enabled) then return end
+	if not db then return end
 	if IsSecret(text) or IsSecret(typeID) then return end
 	if type(typeID) ~= "number" then return end
 
 	local key = idToKey[typeID]
-	recent[#recent + 1] = (idToType[typeID] or tostring(typeID)) .. " -> " .. tostring(key or "not tracked")
-	if #recent > 8 then table.remove(recent, 1) end
-
-	if not key then return end
-	local setting = db.types[key]
-	if not (setting and setting.on) or not WindowEnabled(frame) then return end
+	local setting = key and db.types[key]
+	local status
+	if not key then
+		status = "not tracked"
+	elseif not db.enabled then
+		status = "kept (ChatSweeper off)"
+	elseif not (setting and setting.on) then
+		status = "kept (type not ticked)"
+	elseif not WindowEnabled(frame) then
+		status = "kept (window excluded)"
+	end
+	if status then
+		Remember(frame, typeID, key, status, text)
+		return
+	end
 
 	local q = queues[frame]
 	if not q then
 		q = {}
 		queues[frame] = q
 	end
+	local now = GetTime()
+	local deadline, fade = Timing(setting, now)
 	q[#q + 1] = {
-		expire = GetTime() + DelayFor(frame, setting),
+		added = now,
+		deadline = deadline,
+		fade = fade,
 		typeID = typeID,
 		text = text,
 		token = type(eventArgs) == "table" and eventArgs or nil,
 	}
 	if #q > MAX_QUEUE then table.remove(q, 1) end
 	ns.stats.queued = ns.stats.queued + 1
+	if deadline and fade then
+		status = ("delete after %ds or when faded"):format(setting.delay)
+	elseif deadline then
+		status = ("delete after %ds"):format(setting.delay)
+	else
+		status = "delete when faded"
+	end
+	Remember(frame, typeID, key, status, text)
 end
 
 local function HookFrame(frame)
@@ -258,7 +330,7 @@ local function Sweep(force)
 			else
 				local due, keep = {}, {}
 				for _, e in ipairs(q) do
-					if force or e.expire <= now then
+					if force or DueAt(frame, e) <= now then
 						due[#due + 1] = e
 					else
 						keep[#keep + 1] = e
@@ -300,6 +372,41 @@ local function FrameLabel(frame)
 	return (frame:GetName() or "?") .. (label and (" (" .. label .. ")") or "")
 end
 
+-- Category label for an entry key, e.g. "Combat: Item Loot" or "Channels: 2. Trade".
+local keyLabel = {}
+for _, section in ipairs(ns.SECTIONS) do
+	for _, e in ipairs(section.entries) do keyLabel[e.key] = { section = section.title, entry = e } end
+end
+
+local function CategoryLabel(key)
+	local k = key and keyLabel[key]
+	if not k then return "-" end
+	local label = k.entry.label
+	if k.entry.channel and GetChannelName then
+		local ok, id, name = pcall(GetChannelName, k.entry.channel)
+		if ok and id and id ~= 0 and name then label = k.entry.channel .. ". " .. name end
+	end
+	return k.section .. ": " .. label
+end
+
+-- Prints the last n remembered lines, oldest first.
+function ns.PrintRecent(n)
+	local count = #recent
+	if count == 0 then
+		Msg("  (no chat lines seen yet)")
+		return
+	end
+	-- Copy first: printing adds lines to chat (untyped, so not remembered, but be safe).
+	local lines = {}
+	for i = math.max(1, count - n + 1), count do lines[#lines + 1] = recent[i] end
+	for _, l in ipairs(lines) do
+		local color = l.key and (l.status:find("^delete") and "|cffff8080" or "|cffffff80") or "|cff999999"
+		Msg(("  |cff999999%s %s|r %s -> %s%s|r | %s%s|r | %s"):format(
+			l.at, l.frame:GetName() or "?", idToType[l.typeID] or tostring(l.typeID),
+			color, CategoryLabel(l.key), color, l.status, l.text))
+	end
+end
+
 local function PrintDebug()
 	local db, s = ns.db, ns.stats
 	local mapped = 0
@@ -312,15 +419,15 @@ local function PrintDebug()
 	for frame, q in pairs(queues) do
 		if #q > 0 then
 			local nextIn = math.huge
-			for _, e in ipairs(q) do nextIn = math.min(nextIn, e.expire - now) end
+			for _, e in ipairs(q) do nextIn = math.min(nextIn, DueAt(frame, e) - now) end
 			Msg(("  %s: %d waiting, next in %.0fs, at bottom: %s"):format(
 				FrameLabel(frame), #q, math.max(0, nextIn), tostring(frame.AtBottom and frame:AtBottom())))
 		end
 	end
 	local loot = TypeID("LOOT")
 	Msg("LOOT type id: " .. tostring(loot) .. " -> " .. tostring(loot and idToKey[loot]))
-	Msg("last lines seen (chat type -> category):")
-	for _, line in ipairs(recent) do Msg("  " .. line) end
+	Msg("last lines seen (/csweep recent for more):")
+	ns.PrintRecent(8)
 	Msg("last error: " .. tostring(ns.lastErr or "none"))
 end
 
@@ -334,8 +441,11 @@ local function AddTestLine()
 	local setting = ns.db.types.LOOT
 	frame:AddMessage("ChatSweeper test line (Item Loot) added at " .. date("%H:%M:%S"), info.r, info.g, info.b, info.id)
 	if setting.on and ns.db.enabled and WindowEnabled(frame) then
-		Msg(("added a fake Item Loot line to %s; it should disappear in about %.0f s."):format(
-			FrameLabel(frame), DelayFor(frame, setting)))
+		local now = GetTime()
+		local deadline, fade = Timing(setting, now)
+		local due = DueAt(frame, { added = now, deadline = deadline, fade = fade })
+		Msg(("added a fake Item Loot line to %s; it should disappear in about %.0f s%s."):format(
+			FrameLabel(frame), due - now, fade and " (later if you hover or scroll the chat)" or ""))
 	else
 		Msg("added a fake Item Loot line, but Item Loot removal is off (or this window is excluded), so it will stay.")
 	end
@@ -348,6 +458,11 @@ SlashCmdList["CHATSWEEPER"] = function(msg)
 	if not ns.db then return end
 	if msg == "debug" then
 		PrintDebug()
+	elseif msg == "recent" or msg:match("^recent%s+%d+$") then
+		local n = math.min(tonumber(msg:match("%d+")) or 20, RECENT_MAX)
+		Msg(("last %d chat lines (oldest first): time window chat type -> category | what happens | text"):format(
+			math.min(n, #recent)))
+		ns.PrintRecent(n)
 	elseif msg == "test" then
 		AddTestLine()
 	elseif msg == "now" then
@@ -363,6 +478,7 @@ SlashCmdList["CHATSWEEPER"] = function(msg)
 		Msg("/csweep on | off  (turn removal on or off)")
 		Msg("/csweep test  (add a fake Item Loot line to watch it get removed)")
 		Msg("/csweep now  (remove every waiting line immediately)")
+		Msg("/csweep recent [n]  (category of the last n chat lines, default 20, max " .. RECENT_MAX .. ")")
 		Msg("/csweep debug  (internal state)")
 	else
 		if ns.OpenOptions then ns.OpenOptions() end
