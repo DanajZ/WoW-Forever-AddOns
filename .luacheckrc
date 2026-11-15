@@ -47,3 +47,10 @@ files["addons/BuffReminder/"] = {
 		"SLASH_BUFFREMINDER1", "SLASH_BUFFREMINDER2",
 	},
 }
+
+files["addons/FarmPlanner/"] = {
+	globals = {
+		"FarmPlannerDB",
+		"SLASH_FARMPLANNER1", "SLASH_FARMPLANNER2",
+	},
+}
