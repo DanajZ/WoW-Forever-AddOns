@@ -14,6 +14,8 @@ scripts/
   Deploy-Addon.ps1      deploy: copy addons/<Name> into $env:WOW_ADDONS (snapshot, survives branch switches)
   Package-Addon.ps1     build dist/<Name>-<version>.zip for sharing by hand
   AddonBuild.ps1        shared helpers (file filter, version stamping); dot-sourced by the two above
+tools/
+  dropdata/             Python pipeline: CMaNGOS + Everloot drop rates -> SQLite (git-ignored) -> addons/FarmPlanner/Data/Drops.lua
 .github/workflows/
   lint.yml              luacheck on push/PR
 .luacheckrc             lint rules; per-addon allowed globals go here
