@@ -108,3 +108,5 @@ ns.DEFAULT_ON = {
 --   delay = N > 0: N seconds after the line arrived (0 = off)
 ns.DEFAULT_FADE = true
 ns.DEFAULT_DELAY = 0
+ns.MAX_DELAY_DIGITS = 4
+ns.MAX_DELAY = 9999
