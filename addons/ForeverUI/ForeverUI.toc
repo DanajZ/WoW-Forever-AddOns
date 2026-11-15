@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: ForeverUI
+## Notes: Small UI improvements: reagent bag inside the combined bags, bag window size, Disenchant button, movable/attachable bag slots bar, hideable micro menu buttons.
+## Author: Danaj
+## Version: @project-version@
+## SavedVariables: ForeverUIDB
+## IconTexture: Interface\Icons\INV_Misc_Bag_08
+
+Core.lua
+Modules\ReagentBag.lua
+Modules\BagBar.lua
+Modules\BagWindow.lua
+Modules\MicroMenu.lua
+Options.lua
