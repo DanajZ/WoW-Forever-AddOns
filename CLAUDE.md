@@ -11,8 +11,9 @@ addons/<Name>/          one folder per addon; folder name == TOC name
   Bindings.xml          optional; loaded automatically by the client (not listed in the TOC)
   CHANGELOG.md          human-readable history (not shipped in zips)
 scripts/
-  Link-Addon.ps1        deploy: junction addons/<Name> into $env:WOW_ADDONS
+  Deploy-Addon.ps1      deploy: copy addons/<Name> into $env:WOW_ADDONS (snapshot, survives branch switches)
   Package-Addon.ps1     build dist/<Name>-<version>.zip for sharing by hand
+  AddonBuild.ps1        shared helpers (file filter, version stamping); dot-sourced by the two above
 .github/workflows/
   lint.yml              luacheck on push/PR
 .luacheckrc             lint rules; per-addon allowed globals go here
@@ -57,18 +58,19 @@ It's read-only reference material outside the repo. Never edit or copy it into t
 ## TOC rules
 
 - `## Interface:` takes a comma-separated list. `16001` must always be included. Extra flavors are fine if the code feature-detects.
-- `## Version: @project-version@`: `Package-Addon.ps1` replaces this at build time. In the linked dev install it shows literally, which is expected.
+- `## Version: @project-version@`: `Deploy-Addon.ps1` and `Package-Addon.ps1` replace this when they copy the files.
 - Use `## IconTexture:` and `## Notes:` for the in-game addon list.
 
 ## Dev loop
 
-1. One-time per addon: `powershell -ExecutionPolicy Bypass -File scripts\Link-Addon.ps1 -Name <Name>` creates a junction in `$env:WOW_ADDONS`, so the game loads straight from the repo. An existing real folder is moved to `AddOns.backup\`, never deleted. Omit `-Name` to link every addon. `-Unlink` removes the junction.
-2. Edit code. In-game: `/reload` picks up Lua/XML changes. **Adding or renaming files or changing the TOC needs a full client restart.**
-3. Debug tools in-game: `/console scriptErrors 1` (or the BugSack/BugGrabber addons), `/dump <expr>`, `/fstack` (frame under the mouse), `/etrace` (event trace), and the addon's own `/<cmd> debug`.
+1. Edit code.
+2. `powershell -ExecutionPolicy Bypass -File scripts\Deploy-Addon.ps1 -Name <Name>` copies the addon into `$env:WOW_ADDONS` (omit `-Name` for every addon). The copy is a snapshot, so switching branches doesn't change what the game loads until you deploy again. `@project-version@` becomes the tag or `dev-<hash>[-dirty]`, and a `.deploy-info` file records branch/commit/time (`-Status` lists it). The script replaces only folders it deployed itself (or old junctions); any other same-named folder is moved to `AddOns.backup\`, never deleted. `-Remove` removes a deployed addon.
+3. In-game: `/reload` picks up Lua/XML changes. **Adding or renaming files or changing the TOC needs a full client restart.**
+4. Debug tools in-game: `/console scriptErrors 1` (or the BugSack/BugGrabber addons), `/dump <expr>`, `/fstack` (frame under the mouse), `/etrace` (event trace), and the addon's own `/<cmd> debug`.
 
 Claude cannot run the game. After a change, tell the user exactly what to test in-game and what output to expect, and ask for `/dump` or `debug` output instead of guessing at runtime behavior. Don't claim something works in-game when it has only been reviewed.
 
-Linking into the game folder is outside the repo, so it's the user's call. Run `Link-Addon.ps1` only when asked, and never delete anything in the AddOns folder.
+Deploying into the game folder is outside the repo, so it's the user's call. Run `Deploy-Addon.ps1` only when asked, and never delete anything else in the AddOns folder.
 
 ## Checks before committing
 
@@ -85,4 +87,4 @@ Never commit or tag on the user's behalf unless they ask.
 
 ## Adding a new addon
 
-Create `addons/<Name>/` with `<Name>.toc` and the Lua files, plus a `CHANGELOG.md`. Add a `files["addons/<Name>/"]` block to `.luacheckrc`, then (when the user wants it deployed) run `Link-Addon.ps1 -Name <Name>`.
+Create `addons/<Name>/` with `<Name>.toc` and the Lua files, plus a `CHANGELOG.md`. Add a `files["addons/<Name>/"]` block to `.luacheckrc`, then (when the user wants it deployed) run `Deploy-Addon.ps1 -Name <Name>`.

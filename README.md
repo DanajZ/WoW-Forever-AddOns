@@ -17,13 +17,14 @@ Point `WOW_ADDONS` at your game's `Interface\AddOns` folder (one time, per user)
 ## Deploy
 
 ```powershell
-# Link repo addons into $env:WOW_ADDONS (junctions; existing folders are backed up to AddOns.backup\)
-powershell -ExecutionPolicy Bypass -File scripts\Link-Addon.ps1                       # all addons
-powershell -ExecutionPolicy Bypass -File scripts\Link-Addon.ps1 -Name QuestMobMarker  # one addon
-powershell -ExecutionPolicy Bypass -File scripts\Link-Addon.ps1 -Name QuestMobMarker -Unlink
+# Copy repo addons into $env:WOW_ADDONS (a snapshot: switching branches doesn't change the game's copy)
+powershell -ExecutionPolicy Bypass -File scripts\Deploy-Addon.ps1                       # all addons
+powershell -ExecutionPolicy Bypass -File scripts\Deploy-Addon.ps1 -Name QuestMobMarker  # one addon
+powershell -ExecutionPolicy Bypass -File scripts\Deploy-Addon.ps1 -Status               # what's deployed, from which branch/commit
+powershell -ExecutionPolicy Bypass -File scripts\Deploy-Addon.ps1 -Name QuestMobMarker -Remove
 ```
 
-After linking, `/reload` in-game picks up code changes. New files or TOC changes need a full client restart.
+Re-run the deploy after editing code, then `/reload` in-game. New files or TOC changes need a full client restart. A same-named folder that this script didn't create is moved to `AddOns.backup\`, never deleted.
 
 ## Zip for sharing
 
