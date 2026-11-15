@@ -48,3 +48,4 @@ tools/dropdata/*.sqlite
 tools/dropdata/*.sqlite-*
 tools/dropdata/cache/
 __pycache__/
+tools/dropdata/watch.pid

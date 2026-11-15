@@ -6,6 +6,8 @@ its own tables, so a refresh of one never touches another:
   classic_*    CMaNGOS classic-db: loot tables resolved to per-source chances
   everloot_*   Everloot: observed Forever drop rates, plus a change history
   npc_alias    Forever NPC ids mapped to Classic ids by name
+  recipe*      Forever game files: profession recipes and item conversions
+  skill        profession names
   meta         per-source state used for change detection (ETags, dataAsOf, ...)
   run_log      one row per pull, for `status`
 """
@@ -92,6 +94,29 @@ CREATE TABLE IF NOT EXISTS npc_alias (
 	method     TEXT    NOT NULL,
 	PRIMARY KEY (forever_id, classic_id)
 ) WITHOUT ROWID;
+
+-- Forever game files (gamefiles.py). kind: craft (profession recipe) | use (item on-use conversion)
+CREATE TABLE IF NOT EXISTS recipe (
+	spell_id     INTEGER PRIMARY KEY,
+	output_item  INTEGER NOT NULL,
+	output_count INTEGER NOT NULL,
+	skill_id     INTEGER NOT NULL,
+	kind         TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS recipe_output ON recipe (output_item);
+
+CREATE TABLE IF NOT EXISTS recipe_reagent (
+	spell_id INTEGER NOT NULL,
+	item_id  INTEGER NOT NULL,
+	count    INTEGER NOT NULL,
+	PRIMARY KEY (spell_id, item_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS recipe_reagent_item ON recipe_reagent (item_id);
+
+CREATE TABLE IF NOT EXISTS skill (
+	id   INTEGER PRIMARY KEY,
+	name TEXT
+);
 
 CREATE TABLE IF NOT EXISTS run_log (
 	id       INTEGER PRIMARY KEY,
