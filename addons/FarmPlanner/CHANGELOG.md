@@ -1,0 +1,24 @@
+# FarmPlanner changelog
+
+## Unreleased
+
+- First version. `/farm <item>` (or a recipe item, or `/farm recipe`, or the Farm Reagents button in the profession window) ranks zones for farming each reagent: spawns from QuestieDB, filtered by your level, faction and elite status, weighted by drop rate.
+- Drop rates combine your own recorded loot, Forever rates from Everloot and Classic chances from CMaNGOS (`Data/Drops.lua`, built by `tools/dropdata`).
+- Records loot windows per NPC and object, account-wide, in `FarmPlannerDB`.
+- Waypoints to the best camp in a zone or to any listed mob; the chat message carries a map pin link (only you see it) that reopens the map on the waypoint. Auction price via Auctionator, vendors via QuestieDB.
+- Saved plans (Save Plan in the planner, `/farm plans`) with a route: vendor items become a stop at the nearest friendly vendor, the rest is covered by as few farming zones as possible, and the stops are ordered from where you stand (nearest neighbour + 2-opt over world distance). `/farm route` recalculates.
+- "Farm Plan" tab in the world map's side panel (next to the quest log, whose tab is shown again): plan picker, progress, the route as numbered step cards (items with counts, best camp, distance, Waypoint), and what the route doesn't cover with auction prices. `/farm map` opens it.
+- The selected plan is drawn on the world map: the route as a flight-path line from you through the steps left, numbered quest blobs per step (click: select and waypoint), and the selected step's spawn points. Works on zone and continent maps.
+- The map tab and the tracker list every material: the recipe's reagents, with the base materials of crafted ones indented under them. At login, a tracked plan's route is rebuilt if it misses something the plan needs.
+- The objective tracker's "Farm Plans" section shows the materials and the next step per tracked plan; click opens the map tab. It only redraws outside combat. `/farm tracker off` removes it.
+- Planner zone headers: the route picks a zone per material by itself; a "Farm Here" button overrides that for the selected material (the route is rebuilt) and the zone in use reads "In Route", with a line above the list saying which zone and why. Opening a recipe you saved opens the saved plan. The Farm Reagents button sits next to Track Recipe so it no longer covers recipe text. Zone headers also have a map pin button for the waypoint, and the zone's mob level range colored by difficulty. Elite and boss mobs get the nameplate skull, rares a silver one.
+- Mob & Drop Database window (minimap button, `/farm db`): search mobs, items, chests and nodes by name; mob pages with level, rank, spawn zones and every drop with its chance; item pages with every source, how it's made and Plan Farming; back/forward between pages. Built from `Data/Database.lua` (every spawned NPC and lootable object, drops at 0.5%+).
+- Right-click your target's (or focus's) portrait: Show Drops opens the mob in the database.
+- Mobs that drop something a tracked plan still needs get the item's icon next to their nameplate and a tooltip line ("Silk Cloth 18% · need 20"); optionally any mob's best drops in its tooltip.
+- Farm areas on the map: the selected route step's mobs, and any mob or zone you pick in the planner or database, drawn like Blizzard's quest areas (a filled area with an edge) but red, so they never read as quests. Route steps are numbered POI buttons from Blizzard's quest POI art; the current step uses the selected (yellow) disc.
+- Every farm step of the route shows its farm area on the map (the selected one strongest), and the route's farm spawns show as red dots on the minimap. Both can be turned off (options, or the Farm Plan tab's gear).
+- Nameplate marker: the item's icon in a mirror of the nameplate's level badge, left of the health bar.
+- Options panel (Esc > Options > AddOns > FarmPlanner, `/farm options`) with every toggle: planning, map tab, route drawing, tracker, nameplate markers, tooltips, target menu, minimap button. Minimap button and addon compartment entry.
+- Map tab: step numbers in their own column on the title line, map pin buttons for waypoints; map markers center the number in the quest blob and the current step is drawn larger. Plan icons use the crafted item's icon (the recipe's own icon didn't draw), which also brings back the planner's portrait.
+- Planner: crafted reagents point you to their base reagents and keep their own drop zones collapsed; Save Plan opens the new plan on the map.
+- Crafted reagents break down into their base reagents (Bolt of Silk Cloth -> 4 Silk Cloth, bars -> ore), using Forever's own recipe data, and what you already have is counted at every step. Right-click conversions (1 Greater Magic Essence <-> Lesser) spend essences you own toward the need. Alchemy transmutes are listed but not expanded. Gear menu: "Break crafted reagents into base reagents".

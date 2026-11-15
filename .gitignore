@@ -42,3 +42,10 @@ luac.out
 
 # Addon build output
 dist/
+
+# Drop data pipeline (tools/dropdata): local database and download cache
+tools/dropdata/*.sqlite
+tools/dropdata/*.sqlite-*
+tools/dropdata/cache/
+__pycache__/
+tools/dropdata/watch.pid
