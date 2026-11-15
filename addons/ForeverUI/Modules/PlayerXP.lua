@@ -363,11 +363,16 @@ end
 -- shown, re-applied after Blizzard's own updates via secure post-hooks.
 -- In Edit Mode the hidden bar shows faintly so it can still be selected.
 local EDIT_MODE_ALPHA = 0.35
+local WATCH_INTERVAL = 0.1 -- seconds between watchdog alpha checks
+local watchdog           -- frame whose OnUpdate runs the watchdog while a bar is hidden
+local watchFixes = 0     -- times the watchdog had to hide the bar again
 
 local containersHooked = false
 local stockFaded = {}   -- [container] = true while we've faded it
 local fadedDividers = {} -- [divider frame] = true; the bar's notches, which live in a pool on the container
 local editCheck         -- our checkbox in the Edit Mode settings dialog
+local stockReapplies = 0 -- delayed re-applies after login (for /fui debug)
+local settingAlpha = false -- true while we change the bar's alpha, so the trace skips our own calls
 
 local function ExpBarIndex()
 	return StatusTrackingBarInfo and StatusTrackingBarInfo.BarsEnum and StatusTrackingBarInfo.BarsEnum.Experience
@@ -404,29 +409,81 @@ local function SetDividersAlpha(container, alpha)
 	end
 end
 
-local function ApplyStockBar(container)
-	if not (container and container.bars) then return end
+local function ContainerName(container)
+	return container and (container:GetName() or "?") or "nil"
+end
+
+-- One line describing a container and its XP bar, for the trace and debug.
+local function DescribeStock(container)
+	if not container then return "missing" end
+	local xpBar = container.bars and container.bars[ExpBarIndex()]
+	return ("%s idx=%s pending=%s shown=%s alpha=%.2f edit=%s | xpBar shown=%s alpha=%s"):format(
+		ContainerName(container), tostring(container.shownBarIndex), tostring(container.pendingBarToShowIndex),
+		tostring(container:IsShown()), container:GetAlpha(), tostring(container.isInEditMode),
+		xpBar and tostring(xpBar:IsShown()) or "-", xpBar and ("%.2f"):format(xpBar:GetAlpha()) or "-")
+end
+
+local function ApplyStockBar(container, source)
+	if not (container and container.bars) then
+		ns.Trace(("stock bar [%s] %s: no bars table"):format(tostring(source), ContainerName(container)))
+		return
+	end
 	local xpBar = container.bars[ExpBarIndex()]
-	if not xpBar then return end
+	if not xpBar then
+		ns.Trace(("stock bar [%s] %s: no xp bar (index %s)"):format(tostring(source), ContainerName(container),
+			tostring(ExpBarIndex())))
+		return
+	end
+	ns.Trace(("stock bar [%s] before: %s"):format(tostring(source), DescribeStock(container)))
 	if db.hideStockBar and ShowsXP(container) then
 		local alpha = container.isInEditMode and EDIT_MODE_ALPHA or 0
+		settingAlpha = true
 		xpBar:SetAlpha(alpha)
 		if container.BarFrameTexture then container.BarFrameTexture:SetAlpha(alpha) end
+		settingAlpha = false
 		SetDividersAlpha(container, alpha)
 		xpBar:EnableMouse(alpha > 0)
 		stockFaded[container] = true
 	elseif stockFaded[container] then
+		settingAlpha = true
 		xpBar:SetAlpha(1)
 		if container.BarFrameTexture then container.BarFrameTexture:SetAlpha(1) end
+		settingAlpha = false
 		SetDividersAlpha(container, 1)
 		xpBar:EnableMouse(true)
 		stockFaded[container] = nil
 	end
+	ns.Trace(("stock bar [%s] after: faded=%s"):format(tostring(source), tostring(stockFaded[container] and true or false)))
+	if watchdog then watchdog:SetShown(next(stockFaded) ~= nil) end
 end
 
-local function ApplyAllStockBars()
+-- Watchdog: after a /reload the client puts the bar's alpha back to 1
+-- without any Lua call we can hook (see the debug log trace), so while the
+-- bar is hidden, check its alpha a few times a second and hide it again.
+-- The frame is only shown (so OnUpdate only runs) while a bar is faded.
+local function WatchStockBars(self, elapsed)
+	self.elapsed = (self.elapsed or 0) + elapsed
+	if self.elapsed < WATCH_INTERVAL then return end
+	self.elapsed = 0
+	for container in pairs(stockFaded) do
+		local xpBar = container.bars and container.bars[ExpBarIndex()]
+		local want = container.isInEditMode and EDIT_MODE_ALPHA or 0
+		local frameTex = container.BarFrameTexture
+		if xpBar and container:IsShown() and (math.abs(xpBar:GetAlpha() - want) > 0.01
+			or (frameTex and math.abs(frameTex:GetAlpha() - want) > 0.01)) then
+			watchFixes = watchFixes + 1
+			if watchFixes <= 20 then
+				ns.Trace(("watchdog: %s xpBar alpha %.2f frame alpha %.2f, hiding again"):format(
+					ContainerName(container), xpBar:GetAlpha(), frameTex and frameTex:GetAlpha() or -1))
+			end
+			ns.Try("playerXP stock bar", ApplyStockBar, container, "watchdog")
+		end
+	end
+end
+
+local function ApplyAllStockBars(source)
 	for _, container in ipairs(StatusContainers()) do
-		ns.Try("playerXP stock bar", ApplyStockBar, container)
+		ns.Try("playerXP stock bar", ApplyStockBar, container, source or "apply all")
 	end
 end
 
@@ -438,13 +495,47 @@ local function HookContainers()
 				"OnEditModeEnter", "OnEditModeExit" }) do
 				if type(container[method]) == "function" then
 					hooksecurefunc(container, method, function(self)
-						ns.Try("playerXP stock bar", ApplyStockBar, self)
+						ns.Try("playerXP stock bar", ApplyStockBar, self, method)
 					end)
 				end
 			end
+			-- Also catch the bar or its container being shown by any other path.
+			container:HookScript("OnShow", function(self)
+				ns.Try("playerXP stock bar", ApplyStockBar, self, "container OnShow")
+			end)
+			local xpBar = container.bars and container.bars[ExpBarIndex()]
+			-- Trace alpha changes made by anything other than us, with the caller.
+			local function TraceAlpha(what)
+				return function(_, alpha)
+					if settingAlpha then return end
+					local caller = debugstack and debugstack(3, 1, 0) or "?"
+					ns.Trace(("%s %s SetAlpha(%s) from %s"):format(ContainerName(container), what, tostring(alpha),
+						(caller:gsub("%s+$", ""))))
+				end
+			end
+			if xpBar then hooksecurefunc(xpBar, "SetAlpha", TraceAlpha("xpBar")) end
+			if container.BarFrameTexture then
+				hooksecurefunc(container.BarFrameTexture, "SetAlpha", TraceAlpha("BarFrameTexture"))
+			end
+			if xpBar then
+				xpBar:HookScript("OnShow", function()
+					ns.Try("playerXP stock bar", ApplyStockBar, container, "xpBar OnShow")
+				end)
+			end
 		end
 	end
+	watchdog = CreateFrame("Frame")
+	watchdog:Hide()
+	watchdog:SetScript("OnUpdate", WatchStockBars)
 	containersHooked = true
+end
+
+-- After a /reload the bar can be set up again after PLAYER_LOGIN (the world
+-- and the Edit Mode layout load later), so re-apply then, a frame late.
+local function ApplyStockBarsSoon(_, event)
+	stockReapplies = stockReapplies + 1
+	ns.Trace("stock bar: re-apply queued by " .. tostring(event or "login"))
+	C_Timer.After(0, function() ApplyAllStockBars("next frame after " .. tostring(event or "login")) end)
 end
 
 -- Checkbox in Edit Mode's settings dialog when the Experience Bar is selected.
@@ -559,7 +650,12 @@ function M.OnLogin(saved)
 
 	ns.Try("playerXP stock bar hooks", HookContainers)
 	ns.Try("playerXP edit mode", BuildEditModeCheck)
-	ApplyAllStockBars()
+	ApplyAllStockBars("login")
+	local late = CreateFrame("Frame")
+	SafeRegister(late, "PLAYER_ENTERING_WORLD")
+	SafeRegister(late, "EDIT_MODE_LAYOUTS_UPDATED")
+	late:SetScript("OnEvent", ApplyStockBarsSoon)
+	ApplyStockBarsSoon()
 end
 
 function M.OnSettingChanged(saved)
@@ -631,9 +727,12 @@ function M.Debug(saved)
 		parts[#parts + 1] = ("%d:%s idx=%s xp=%s faded=%s edit=%s"):format(i, container and "ok" or "missing",
 			container and tostring(container.shownBarIndex) or "-", tostring(ShowsXP(container) and true or false),
 			tostring(stockFaded[container] and true or false), container and tostring(container.isInEditMode) or "-")
+		ns.Msg("  " .. DescribeStock(container))
 	end
-	ns.Msg(("stock bar: hide=%s hooked=%s editCheck=%s | %s"):format(tostring(saved.hideStockBar),
-		tostring(containersHooked), tostring(editCheck ~= nil), table.concat(parts, " | ")))
+	ns.Msg(("  xp index=%s watchdog running=%s fixes=%d"):format(tostring(ExpBarIndex()),
+		tostring(watchdog and watchdog:IsShown() or false), watchFixes))
+	ns.Msg(("stock bar: hide=%s hooked=%s editCheck=%s reapplies=%d | %s"):format(tostring(saved.hideStockBar),
+		tostring(containersHooked), tostring(editCheck ~= nil), stockReapplies, table.concat(parts, " | ")))
 	if bar then
 		local container = PlayerFrame.PlayerFrameContainer
 		local content = PlayerFrame.PlayerFrameContent

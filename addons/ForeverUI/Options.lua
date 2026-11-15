@@ -313,6 +313,23 @@ function ns.BuildOptions()
 		y = y - 40
 	end
 
+	-- Action bar art -----------------------------------------------------------
+	do
+		local M = ns.BarArt
+		local adb = db[M.key]
+		local function Changed() ns.SettingChanged(M) end
+		y = Header("Action bar art", y)
+		y = Note("Gives action bars 2-8 the main action bar's art: the frame behind the bar, the button slots and "
+			.. "the dividers between buttons. Each bar also gets a \"Hide Bar Art\" checkbox in Edit Mode.", y)
+		for _, entry in ipairs(M.BARS) do
+			MakeCheck("Show bar art on " .. (entry.label or entry.fallback), 16, y,
+				function() return not adb.hideArt[entry.name] end,
+				function(v) adb.hideArt[entry.name] = not v; Changed() end)
+			y = y - ROW_H
+		end
+		y = y - 12
+	end
+
 	content:SetHeight(-y + 20)
 
 	function ns.RefreshOptions()
