@@ -17,7 +17,8 @@ local _, ns = ...
 -- "Create Soulstone (Minor)".
 
 -- Condition types, in the order the editor's dropdown lists them.
---   names   true = the condition needs a list of buff or item names
+--   names   the condition needs a list of names: "buff", "item" or "enchant"
+--           (a temporary weapon enchant such as Firestone, read from the weapon's tooltip)
 --   text    dropdown label
 --   desc    tooltip line; %s = the names
 --   group   which section of the window a rule with this condition goes to
@@ -26,6 +27,7 @@ ns.CONDITIONS = {
 	{ key = "party", names = "buff", text = "Someone in my group lacks the buff", desc = "Someone in your group lacks: %s", group = "group" },
 	{ key = "single", names = "buff", text = "Nobody in my group has my buff", desc = "Nobody in your group has your: %s", group = "group" },
 	{ key = "noItem", names = "item", text = "I don't carry the item", desc = "You don't carry: %s", group = "items" },
+	{ key = "noEnchant", names = "enchant", text = "My weapon lacks the enchant", desc = "Your weapon lacks: %s", group = "self" },
 	{ key = "hasItem", names = "item", text = "I carry the item", desc = "You carry: %s", group = "items" },
 	{ key = "combat", text = "I'm in combat", desc = "You're in combat" },
 	{ key = "noCombat", text = "I'm out of combat", desc = "You're out of combat" },
@@ -64,6 +66,14 @@ ns.PRESETS = {
 			label = "Healthstone",
 			spells = { "Create Healthstone*" },
 			conditions = { { type = "noItem", names = { "*Healthstone" } } },
+		},
+		{
+			id = "firestone",
+			label = "Firestone",
+			spells = { "Create Firestone*" },
+			items = { "*Firestone" },
+			itemFirst = true,
+			conditions = { { type = "noEnchant", names = { "*Firestone*" } } },
 		},
 		{
 			id = "armor",
