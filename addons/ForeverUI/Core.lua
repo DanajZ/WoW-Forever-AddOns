@@ -7,8 +7,27 @@ local ADDON_NAME, ns = ...
 
 local PREFIX = "|cff33ff99ForeverUI:|r "
 
-local function Msg(text) print(PREFIX .. text) end
+local capture -- list of lines while /fui debug is collecting output for the log
+
+local function Plain(text)
+	return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+local function Msg(text)
+	print(PREFIX .. text)
+	if capture then capture[#capture + 1] = Plain(text) end
+end
 ns.Msg = Msg
+
+-- Trace: a ring buffer of timestamped notes from the modules (what ran, what
+-- it saw). Not printed; /fui debug saves it into the debug log.
+local TRACE_MAX = 300
+ns.trace = {}
+function ns.Trace(text)
+	local t = ns.trace
+	t[#t + 1] = ("%.2f %s"):format(GetTime(), Plain(text))
+	if #t > TRACE_MAX then table.remove(t, 1) end
+end
 
 -- Keeps the last error per area so /fui debug can show it.
 ns.errors = {}
@@ -83,7 +102,28 @@ end
 ---------------------------------------------------------------------------
 -- Slash commands
 ---------------------------------------------------------------------------
-local function PrintDebug()
+-- /fui debug output and the trace are kept in ForeverUIDB.debugLogs (the
+-- last few runs). Addons can't write files directly; the game writes
+-- SavedVariables\ForeverUI.lua on /reload or logout.
+local MAX_LOGS = 5
+
+local function SaveDebugLog(lines)
+	local db = ForeverUIDB
+	if type(db.debugLogs) ~= "table" then db.debugLogs = {} end
+	local trace = {}
+	for i, line in ipairs(ns.trace) do trace[i] = line end
+	local _, build = GetBuildInfo()
+	table.insert(db.debugLogs, 1, {
+		time = date("%Y-%m-%d %H:%M:%S"),
+		uptime = ("%.2f"):format(GetTime() - (ns.loginTime or 0)),
+		build = build,
+		lines = lines,
+		trace = trace,
+	})
+	while #db.debugLogs > MAX_LOGS do table.remove(db.debugLogs) end
+end
+
+local function PrintDebugLines()
 	for _, module in ipairs(ns.modules) do
 		Msg("|cffffd200" .. module.title .. "|r")
 		if module.Debug then
@@ -96,6 +136,15 @@ local function PrintDebug()
 		Msg("error [" .. where .. "]: " .. err)
 	end
 	if not any then Msg("no errors recorded.") end
+end
+
+local function PrintDebug()
+	capture = {}
+	ns.Try("debug", PrintDebugLines)
+	local lines = capture
+	capture = nil
+	ns.Try("debug log", SaveDebugLog, lines)
+	Msg("saved to the debug log; /reload or log out to write it to SavedVariables\\ForeverUI.lua.")
 end
 
 SLASH_FOREVERUI1 = "/fui"
@@ -112,7 +161,7 @@ SlashCmdList["FOREVERUI"] = function(msg)
 				for _, line in ipairs(module.HelpLines) do Msg(line) end
 			end
 		end
-		Msg("/fui debug  (internal state and last errors)")
+		Msg("/fui debug  (internal state and last errors; also saved to SavedVariables\\ForeverUI.lua on /reload)")
 	else
 		local handled = false
 		for _, module in ipairs(ns.modules) do
@@ -138,6 +187,8 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 			self:UnregisterEvent("ADDON_LOADED")
 		end
 	elseif event == "PLAYER_LOGIN" then
+		ns.loginTime = GetTime()
+		ns.Trace("PLAYER_LOGIN")
 		for _, module in ipairs(ns.modules) do
 			if module.OnLogin then
 				ns.Try(module.key .. " login", module.OnLogin, ns.db[module.key])
