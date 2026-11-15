@@ -128,7 +128,7 @@ function Layout()
 			row.Names:SetShown(takesNames and true or false)
 			row.NamesLabel:SetShown(takesNames and true or false)
 			if takesNames then
-				row.NamesLabel:SetText(def.names == "item" and "Item" or "Buff")
+				row.NamesLabel:SetText(def.names == "item" and "Item" or def.names == "enchant" and "Enchant" or "Buff")
 				if not row.Names:HasFocus() then row.Names:SetText(Join(c.names)) end
 			end
 			local h = ROW_H + (takesNames and NAMES_H or 0)

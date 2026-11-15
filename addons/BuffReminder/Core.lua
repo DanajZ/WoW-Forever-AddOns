@@ -513,6 +513,73 @@ local function CarriesItem(patterns)
 end
 
 ---------------------------------------------------------------------------
+-- Temporary weapon enchants (Firestone, poisons, oils, ...)
+---------------------------------------------------------------------------
+-- These aren't auras: the buff bar shows them with the weapon's icon and
+-- tooltip. The enchant APIs give no name, so the name comes from the weapon's
+-- tooltip (a line like "Firestone (59 min)").
+local WEAPON_SLOTS = { INVSLOT_MAINHAND or 16, INVSLOT_OFFHAND or 17 }
+
+-- true / false / nil = can't tell
+local function TempEnchantActive(slot)
+	if C_PaperDollInfo and C_PaperDollInfo.GetTemporaryEnchantmentInfo then
+		local ok, info = pcall(C_PaperDollInfo.GetTemporaryEnchantmentInfo, slot)
+		if ok then
+			if IsSecret(info) then return nil end
+			return info ~= nil
+		end
+	end
+	if GetWeaponEnchantInfo then
+		local ok, hasMain, _, _, _, hasOff = pcall(GetWeaponEnchantInfo)
+		if ok and not IsSecret(hasMain) and not IsSecret(hasOff) then
+			if slot == WEAPON_SLOTS[1] then return hasMain and true or false end
+			return hasOff and true or false
+		end
+	end
+	return nil
+end
+
+-- Tooltip lines of an equipped weapon, minus its name and with a trailing
+-- "(59 min)" removed. nil if the tooltip can't be read.
+local function WeaponTooltipLines(slot)
+	if not (C_TooltipInfo and C_TooltipInfo.GetInventoryItem) then return nil end
+	local ok, data = pcall(C_TooltipInfo.GetInventoryItem, "player", slot)
+	if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
+	local out = {}
+	for i = 2, #data.lines do
+		local text = data.lines[i].leftText
+		if type(text) == "string" and not IsSecret(text) then
+			text = Trim((text:gsub("%s*%b()%s*$", "")))
+			if text ~= "" then out[#out + 1] = text end
+		end
+	end
+	return out
+end
+
+-- true if a weapon carries a temporary enchant matching `patterns`, false if
+-- not, nil if it couldn't be read.
+local function WeaponHasEnchant(patterns)
+	local unknown = false
+	for _, slot in ipairs(WEAPON_SLOTS) do
+		local active = TempEnchantActive(slot)
+		if active == nil then
+			unknown = true
+		elseif active then
+			local lines = WeaponTooltipLines(slot)
+			if not lines then
+				unknown = true
+			else
+				for _, text in ipairs(lines) do
+					if Matches(text, patterns) then return true end
+				end
+			end
+		end
+	end
+	if unknown then return nil end
+	return false
+end
+
+---------------------------------------------------------------------------
 -- Conditions
 ---------------------------------------------------------------------------
 -- Each returns true / false / nil (can't tell right now), plus a reason for
@@ -564,6 +631,11 @@ local function CheckCondition(c)
 		local reason = has and "you carry one" or "you carry none"
 		if t == "noItem" then return not has, reason end
 		return has, reason
+	end
+	if t == "noEnchant" then
+		local has = WeaponHasEnchant(c.pats)
+		if has == nil then return nil, "your weapon enchant is unreadable right now" end
+		return not has, has and "your weapon has it" or "your weapon lacks it"
 	end
 	local combat, grouped, pet = InCombatLockdown(), IsInGroup(), PetOut()
 	if t == "combat" then return combat, combat and "in combat" or "out of combat" end
@@ -843,6 +915,16 @@ local function PrintAuras(unit)
 			IsSecret(aura.spellId) and "?" or tostring(aura.spellId),
 			IsSecret(src) and "?" or tostring(src)))
 	end
+	if unit == "player" then
+		Msg("weapon enchants (use these names with \"My weapon lacks the enchant\"):")
+		for _, slot in ipairs(WEAPON_SLOTS) do
+			local active = TempEnchantActive(slot)
+			local lines = active and WeaponTooltipLines(slot)
+			Msg(("  %s: %s%s"):format(slot == WEAPON_SLOTS[1] and "main hand" or "off hand",
+				active == nil and "can't tell" or active and "temporary enchant" or "none",
+				lines and (" | tooltip lines: " .. table.concat(lines, " / ")) or ""))
+		end
+	end
 end
 
 local function Help()
@@ -924,6 +1006,7 @@ local RUNTIME_EVENTS = {
 	"PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST",
 	"PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED",
 	"UNIT_CONNECTION", "UNIT_FLAGS",
+	"UNIT_INVENTORY_CHANGED", "WEAPON_ENCHANT_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
 }
 
 local frame = CreateFrame("Frame")
