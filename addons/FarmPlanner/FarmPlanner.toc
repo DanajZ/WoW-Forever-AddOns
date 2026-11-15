@@ -1,0 +1,25 @@
+## Interface: 16001
+## Title: FarmPlanner
+## Notes: Where to farm an item or a recipe's reagents: zones ranked by spawns, your level and drop rates (Forever rates from Everloot and your own loot, Classic rates as fallback).
+## Author: Danaj
+## Version: @project-version@
+## SavedVariables: FarmPlannerDB
+## OptionalDeps: QuestieDB, Auctionator
+## IconTexture: Interface\Icons\INV_Misc_Map_01
+
+Data\Drops.lua
+Data\Database.lua
+Core.lua
+DB.lua
+Sources.lua
+Planner.lua
+Recorder.lua
+UI.lua
+Plans.lua
+Tracker.lua
+MapPanel.lua
+MapOverlay.lua
+Browser.lua
+Markers.lua
+Options.lua
+Professions.lua
