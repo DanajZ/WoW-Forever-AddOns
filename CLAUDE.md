@@ -55,6 +55,19 @@ It's read-only reference material outside the repo. Never edit or copy it into t
 - Each addon should have a slash command with `help` and `debug` subcommands. `debug` prints internal state, which is the main way to diagnose issues the user reports.
 - Style: tabs for indentation in Lua/TOC/XML, `PascalCase` for functions, `camelCase` for locals and fields, `UPPER_SNAKE` for constants. Use section banners like the existing code does.
 
+## Visual style: match the official UI
+
+Anything an addon draws in the game must look like part of Blizzard's own UI on this client, so it blends in seamlessly. Never use flat color boxes, plain fonts or homemade borders where Blizzard has a look for that kind of element.
+
+- **Copy, don't invent.** Before styling a new element, find the closest Blizzard equivalent in the exported UI source and use its templates, atlases, fonts and sizes. Prefer inheriting the real template (`UIPanelButtonTemplate`, `UICheckButtonTemplate`, `WowStyle1DropdownTemplate`, `ContainerFrameItemButtonTemplate`, `PortraitFrameFlatTemplate`, ...). If a template can't be used (e.g. a secure button), rebuild it with the same atlases and proportions.
+- **Buttons with icons** use the action-button art, as `ActionButtonTemplate.xml` does: `UI-HUD-ActionBar-IconFrame-Background`, the icon masked with `UI-HUD-ActionBar-IconFrame-Mask`, normal `UI-HUD-ActionBar-IconFrame`, pushed `...-IconFrame-Down`, highlight `...-IconFrame-Mouseover`. Keep the 45x45 button / 46x45 frame proportions when scaling.
+- **Fonts and colors:** use Blizzard font objects (`GameFontNormal`, `GameFontHighlight`, `GameFontNormalLarge`, `NumberFontNormal`, ...) and color constants (`NORMAL_FONT_COLOR`, `HIGHLIGHT_FONT_COLOR`, item quality colors) rather than raw RGB.
+- **Placement and scale:** line new elements up with the frame they join, using the same spacing Blizzard uses there. Match the parent's scale, keep at least the spacing Blizzard leaves between neighboring elements, and don't cover existing art.
+- **Tooltips** go through `GameTooltip` with Blizzard's helpers (`GameTooltip_SetTitle`, `GameTooltip_AddNormalLine`, `SetSpellByID`, ...).
+- **Options panels** use the Settings canvas and the standard templates (checkbox, slider, dropdown, panel button, color swatch).
+- **Exceptions:** user-customizable decoration (like a border color they pick) is fine, but its default should look at home next to the stock UI. Temporary helpers such as a drag handle may be simple, but should still use Blizzard art where it exists.
+- After a visual change, tell the user what to look at in-game; Claude can't see the result, so ask for a screenshot or description if placement or look is uncertain.
+
 ## TOC rules
 
 - `## Interface:` takes a comma-separated list. `16001` must always be included. Extra flavors are fine if the code feature-detects.

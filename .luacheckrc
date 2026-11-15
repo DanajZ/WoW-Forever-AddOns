@@ -27,6 +27,13 @@ files["addons/QuestMobMarker/"] = {
 	},
 }
 
+files["addons/ForeverUI/"] = {
+	globals = {
+		"ForeverUIDB",
+		"SLASH_FOREVERUI1", "SLASH_FOREVERUI2",
+	},
+}
+
 files["addons/ChatSweeper/"] = {
 	globals = {
 		"ChatSweeperDB",

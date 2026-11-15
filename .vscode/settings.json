@@ -28,7 +28,22 @@
         "CHAT_FRAMES",
         "FCF_OpenTemporaryWindow",
         "FCF_GetChatWindowInfo",
-        "GameTooltip_Hide"
+        "GameTooltip_Hide",
+        "BagsBar",
+        "EditModeManagerFrame",
+        "ContainerFrameCombinedBags",
+        "ContainerFrame1",
+        "UpdateContainerFrameAnchors",
+        "ContainerFrameSettingsManager",
+        "MicroMenu",
+        "ContainerFrameMixin",
+        "AnchorUtil",
+        "NineSliceUtil",
+        "NUM_CONTAINER_FRAMES",
+        "InputUtil",
+        "SetItemButtonDesaturated",
+        "ColorPickerFrame",
+        "BagItemSearchBox"
     ],
     "Lua.type.weakUnionCheck": true
 }
