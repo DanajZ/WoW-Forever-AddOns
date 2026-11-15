@@ -53,7 +53,8 @@
         "SecondaryStatusTrackingBarContainer",
         "GameTooltip_SetTitle",
         "GameTooltip_AddNormalLine",
-        "SOUNDKIT"
+        "SOUNDKIT",
+        "HUD_EDIT_MODE_SETTING_ACTION_BAR_HIDE_BAR_ART"
     ],
     "Lua.type.weakUnionCheck": true
 }
