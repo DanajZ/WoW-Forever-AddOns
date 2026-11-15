@@ -61,6 +61,7 @@ local function InitDB()
 			end
 			if t.on == nil then t.on = ns.DEFAULT_ON[e.key] or false end
 			if type(t.delay) ~= "number" or t.delay < 0 then t.delay = ns.DEFAULT_DELAY end
+			if t.delay > ns.MAX_DELAY then t.delay = ns.MAX_DELAY end
 			-- Saves from before the fade option: delay 0 meant "when faded", N meant "after N s".
 			if t.fade == nil then t.fade = (t.delay == 0) and ns.DEFAULT_FADE end
 			-- A type with neither trigger would never be deleted; fall back to "when faded".

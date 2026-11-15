@@ -129,6 +129,7 @@ function ns.BuildOptions()
 	y = y - 20
 
 	local FADE_X, BOX_X = 196, 228   -- offsets of the "faded" checkbox and seconds box in a row
+	local BOX_W = 48                 -- fits 4 digits plus the right text inset
 
 	local function MakeTypeRow(e, x, yy)
 		local setting = db.types[e.key]
@@ -159,36 +160,53 @@ function ns.BuildOptions()
 		fadeCb:SetScript("OnLeave", GameTooltip_Hide)
 
 		local box = CreateFrame("EditBox", nil, content, "InputBoxTemplate")
-		box:SetSize(44, 20)
+		box:SetSize(BOX_W, 20)
 		box:SetPoint("TOPLEFT", x + BOX_X + 6, yy - 2)
 		box:SetAutoFocus(false)
+		box:SetMultiLine(false)
 		box:SetNumeric(true)
-		box:SetMaxLetters(5)
-		box:SetJustifyH("RIGHT")
-		local function Save(self)
+		box:SetMaxLetters(ns.MAX_DELAY_DIGITS)
+		-- Left-justified like Blizzard's own input boxes. Right-justified text set while
+		-- the panel is hidden (no width yet) scrolls out of view until the cursor moves.
+		box:SetJustifyH("LEFT")
+		-- InputBoxVisualTemplate draws its right border inside the box; keep digits clear of it.
+		box:SetTextInsets(0, 6, 0, 0)
+		-- Show the saved value scrolled to its start.
+		local function ShowValue()
+			box:SetText(tostring(setting.delay))
+			box:SetCursorPosition(0)
+		end
+		-- Save on every keystroke: Escape (e.g. to close Settings) or closing the
+		-- panel doesn't reliably fire OnEditFocusLost, so a commit-on-exit loses input.
+		box:SetScript("OnTextChanged", function(self, userInput)
+			if not userInput then return end
 			local v = tonumber(self:GetText())
-			if v then setting.delay = v end
-			if setting.delay <= 0 then setting.fade = true end
-			self:SetText(tostring(setting.delay))
+			if v then
+				setting.delay = v
+				fadeCb.Refresh()
+			end
+		end)
+		local function Done(self)
 			self:ClearFocus()
+			ShowValue()
 			fadeCb.Refresh()
 		end
-		box:SetScript("OnEnterPressed", Save)
-		box:SetScript("OnEditFocusLost", Save)
+		box:SetScript("OnEnterPressed", Done)
+		box:SetScript("OnEscapePressed", Done)
+		box:SetScript("OnEditFocusLost", function()
+			ShowValue()
+			fadeCb.Refresh()
+		end)
 		-- InputBoxTemplate highlights all text on focus; just place the cursor instead.
 		box:SetScript("OnEditFocusGained", function(self)
 			self:HighlightText(0, 0)
 			self:SetCursorPosition(#(self:GetText() or ""))
 		end)
-		box:SetScript("OnEscapePressed", function(self)
-			self:SetText(tostring(setting.delay))
-			self:ClearFocus()
-		end)
 		local unit = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 		unit:SetPoint("LEFT", box, "RIGHT", 4, 0)
 		unit:SetText("s")
 		box.Refresh = function()
-			if not box:HasFocus() then box:SetText(tostring(setting.delay)) end
+			if not box:HasFocus() then ShowValue() end
 		end
 		widgets[#widgets + 1] = box
 
@@ -220,7 +238,7 @@ function ns.BuildOptions()
 		fadeHdr:SetPoint("TOP", content, "TOPLEFT", x + 8 + FADE_X + 12, colY[col] - 2)
 		fadeHdr:SetText("Faded")
 		local secsHdr = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-		secsHdr:SetPoint("TOP", content, "TOPLEFT", x + 8 + BOX_X + 6 + 22, colY[col] - 2)
+		secsHdr:SetPoint("TOP", content, "TOPLEFT", x + 8 + BOX_X + 6 + BOX_W / 2, colY[col] - 2)
 		secsHdr:SetText("Secs")
 		colY[col] = colY[col] - 20
 		for _, e in ipairs(section.entries) do
@@ -234,7 +252,17 @@ function ns.BuildOptions()
 	function ns.RefreshOptions()
 		for _, w in ipairs(widgets) do w.Refresh() end
 	end
-	panel:SetScript("OnShow", ns.RefreshOptions)
+	panel:SetScript("OnShow", function()
+		ns.RefreshOptions()
+		-- Again next frame, once the boxes have their size, so their text scrolls into view.
+		if C_Timer and C_Timer.After then C_Timer.After(0, ns.RefreshOptions) end
+	end)
+	-- A hidden EditBox can keep keyboard focus; drop it so the boxes show saved values.
+	panel:SetScript("OnHide", function()
+		for _, w in ipairs(widgets) do
+			if w.HasFocus and w:HasFocus() then w:ClearFocus() end
+		end
+	end)
 	ns.RefreshOptions()
 
 	if Settings and Settings.RegisterCanvasLayoutCategory then
