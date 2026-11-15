@@ -9,7 +9,11 @@ local _, ns = ...
 -- new currencies). Talents and Legacy can also follow "points to spend".
 --
 -- The menu re-lays itself out around hidden buttons (MicroMenuContainer does
--- that on every button OnShow/OnHide), so hidden buttons leave no gaps. We
+-- that on every button OnShow/OnHide), so hidden buttons leave no gaps. The
+-- container then shrinks toward its Edit Mode anchor point, which is often not
+-- its right edge, so the visible buttons would drift left. While we hide
+-- buttons, we re-anchor the menu so its right edge stays where the full
+-- menu's right edge is, and shown buttons fill in leftwards from there. We
 -- only ever show buttons we hid ourselves, so buttons Blizzard hides (e.g.
 -- disabled by a game rule) stay hidden. Notifications are watched with secure
 -- post-hooks, not EventRegistry callbacks, so Blizzard's code isn't tainted.
@@ -138,6 +142,53 @@ local function UpdateBorder()
 	end
 end
 
+-- Width the menu would have with every button we hid shown again, in the
+-- container's units (nil if it doesn't apply: vertical/stacked/moved menu).
+local function FullMenuWidth(menu)
+	if not menu.isHorizontal or menu.isStacked then return nil end
+	local total, n = 0, 0
+	for _, child in ipairs({ menu:GetChildren() }) do
+		if child.layoutIndex and (child:IsShown() or hiddenByUs[child]) then
+			total = total + child:GetWidth()
+			n = n + 1
+		end
+	end
+	if n == 0 then return nil end
+	return (total + (menu.childXPadding or 0) * (n - 1)) * menu:GetScale()
+end
+
+-- Runs after Blizzard's own layout, which anchors the menu to a corner of the
+-- (shrunken) container. Pin the menu's right edge to where the full-size
+-- container's right edge is instead.
+local function AlignRight()
+	if not (db and db.enabled and next(hiddenByUs)) then return end
+	local menu, container = MicroMenu, MicroMenuContainer
+	if not (menu and container) or menu:GetParent() ~= container then return end
+	local full = FullMenuWidth(menu)
+	if not full then return end
+	local containerPoint = container:GetPoint(1)
+	if not containerPoint then return end
+	-- The container's anchor point stays put when it resizes; measure from it.
+	local horiz, dx
+	if containerPoint:find("LEFT") then
+		horiz, dx = "LEFT", full
+	elseif containerPoint:find("RIGHT") then
+		horiz, dx = "RIGHT", 0
+	else
+		horiz, dx = "", full / 2
+	end
+	local menuPoint = menu:GetPoint(1)
+	local vert = (menuPoint and menuPoint:find("TOP")) and "TOP" or "BOTTOM"
+	menu:ClearAllPoints()
+	menu:SetPoint(vert .. "RIGHT", container, vert .. horiz, dx / menu:GetScale(), 0)
+	stats.aligned = ("%sRIGHT -> container %s%s %+.1f (container anchored %s)"):format(
+		vert, vert, horiz, dx, containerPoint)
+end
+
+local function AlignRightSafe()
+	ns.Try("micro menu align", AlignRight)
+end
+
 local function Enforce()
 	queued = false
 	if not hooked or enforcing then return end
@@ -164,6 +215,7 @@ local function Enforce()
 	end
 	UpdateBorder()
 	enforcing = false
+	AlignRight()
 end
 
 -- Coalesce bursts of updates into one check on the next frame.
@@ -201,6 +253,13 @@ function M.OnLogin(savedDB)
 				hooksecurefunc(button, "SetHasNotification", EnforceNow)
 			end
 		end
+	end
+	-- Re-align after every Blizzard layout pass (button shown/hidden, Edit Mode).
+	if MicroMenuContainer and MicroMenuContainer.Layout then
+		hooksecurefunc(MicroMenuContainer, "Layout", AlignRightSafe)
+	end
+	if MicroMenu.Layout then
+		hooksecurefunc(MicroMenu, "Layout", AlignRightSafe)
 	end
 	for _, fn in ipairs({ "UpdateMicroButtons", "MicroButtonPulse", "MicroButtonPulseStop",
 		"MicroMenuBar_SetFullScreenFrame", "MicroMenuBar_ClearFullScreenFrame" }) do
@@ -240,6 +299,7 @@ end
 function M.Debug(savedDB)
 	ns.Msg(("enabled: %s | checks: %d | legacy points: %d | talent points: %s"):format(
 		tostring(savedDB.enabled), stats.checks, LegacyPoints(), tostring(TalentPoints())))
+	ns.Msg("  right-align: " .. (stats.aligned or "not applied yet"))
 	for _, info in ipairs(BUTTONS) do
 		local button = _G[info.name]
 		if button then
