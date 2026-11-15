@@ -8,6 +8,7 @@ Python 3.10+, standard library only. Data is kept in a local SQLite file (`drops
 | Source | What | Refresh | Change detection |
 |---|---|---|---|
 | [CMaNGOS classic-db](https://github.com/cmangos/classic-db) | Classic loot tables, resolved to the chance an item is in one loot window, for kills, skinning, pickpocketing, objects (chests, herbs, ore), containers and fishing. Also NPC/object names, levels and spawn counts. GPL-3.0. | daily | GitHub ETag on the `Full_DB/` listing (an unchanged listing is a free 304), then the dump's git sha. The 13 MB dump is only downloaded when it changed. |
+| [wago.tools](https://wago.tools) DB2 exports of the newest `wowf` build: `SpellReagents`, `SpellEffect`, `SkillLineAbility`, `SkillLine`, `ItemEffect`, `ItemXItemEffect` | Forever's own recipes (4 Silk Cloth -> Bolt of Silk Cloth) and right-click item conversions (Greater <-> Lesser essences). Blizzard's game data. | daily | Newest build on `/api/builds`; the six CSVs are only downloaded for a new build. |
 | [Everloot](https://everloot.app/docs/api) `/api/rollups/drops` | Drop rates observed on WoW Forever by players, with loot-window and player counts. CC BY-SA 4.0: keep the credit line wherever the data is shown. | every 30 min (the snapshot is rebuilt about every 10 min) | `dataAsOf`. Changed rates are upserted and every change is kept in `everloot_history`. |
 
 Wowhead is not used: it blocks scripted access and its robots.txt disallows crawlers.
@@ -37,6 +38,7 @@ After a rebuild, deploy the addon and `/reload` in game.
 - `dropdata.py`: command line
 - `classic.py`: CMaNGOS dump parser and loot resolver
 - `everloot.py`: Everloot puller and name linking
+- `gamefiles.py`: recipes and item conversions from Forever's game tables
 - `export.py`: Lua writer (the packed format is documented at the top)
 - `db.py`: schema and run log
 - `net.py`: HTTP with retries, Retry-After and 304 handling
