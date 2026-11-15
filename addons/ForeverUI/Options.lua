@@ -265,6 +265,54 @@ function ns.BuildOptions()
 		y = y - 10
 	end
 
+	-- Player frame XP ---------------------------------------------------------
+	do
+		local M = ns.PlayerXP
+		local xdb = db[M.key]
+		local function Changed() ns.SettingChanged(M) end
+		y = Header("Player frame XP", y)
+		y = Note("Fills the strip behind your name on the player frame with your experience, using the XP bar's "
+			.. "colors (purple, or blue while rested). Hidden at max level. /fui xp test sweeps it so you can see it.", y)
+		MakeCheck("Show XP behind the name on the player frame", 16, y,
+			function() return xdb.enabled end, function(v) xdb.enabled = v; Changed() end)
+		y = y - ROW_H
+		MakeCheck("Show how far rested XP reaches", 16, y,
+			function() return xdb.rested end, function(v) xdb.rested = v; Changed() end)
+		y = y - ROW_H
+		MakeCheck("Add XP details to the player frame tooltip", 16, y,
+			function() return xdb.tooltip end, function(v) xdb.tooltip = v; Changed() end)
+		y = y - ROW_H - 4
+		MakeDropdown("Show XP numbers", 24, y, 160, M.TEXT_MODES,
+			function() return xdb.text end, function(v) xdb.text = v; Changed() end)
+		y = y - ROW_H - 2
+		y = Note("The numbers (1,234 / 5,678) take your name's place, and the percent sits at the right end. "
+			.. "Your name is hidden while they show.", y, 22)
+		MakeCheck("Always hide my name on the player frame", 16, y,
+			function() return xdb.hideName end, function(v) xdb.hideName = v; Changed() end)
+		y = y - ROW_H
+		MakeCheck("Hide Blizzard's experience bar (also in Edit Mode when you select the Experience Bar)", 16, y,
+			function() return xdb.hideStockBar end, function(v) xdb.hideStockBar = v; Changed() end)
+		y = y - ROW_H - 18
+		MakeSlider("Opacity", 24, y, 10, 100, 5,
+			function() return xdb.alpha end, function(v) xdb.alpha = v; Changed() end, "%s: %d%%")
+		MakeSlider("Height", 284, y, 1, 20, 1,
+			function() return xdb.height end, function(v) xdb.height = v; Changed() end)
+		y = y - 50
+		MakeSlider("Move right / left", 24, y, -20, 20, 1,
+			function() return xdb.x end, function(v) xdb.x = v; Changed() end)
+		MakeSlider("Move up / down", 284, y, -20, 20, 1,
+			function() return xdb.y end, function(v) xdb.y = v; Changed() end)
+		y = y - 50
+		MakeSlider("Width adjust", 24, y, -60, 40, 1,
+			function() return xdb.widthAdjust end, function(v) xdb.widthAdjust = v; Changed() end)
+		y = y - 40
+		MakeButton("Reset player frame XP options", 16, y, 220, function()
+			ns.ResetModule(M)
+			ns.RefreshOptions()
+		end)
+		y = y - 40
+	end
+
 	content:SetHeight(-y + 20)
 
 	function ns.RefreshOptions()
