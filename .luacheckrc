@@ -40,3 +40,10 @@ files["addons/ChatSweeper/"] = {
 		"SLASH_CHATSWEEPER1", "SLASH_CHATSWEEPER2",
 	},
 }
+
+files["addons/BuffReminder/"] = {
+	globals = {
+		"BuffReminderDB",
+		"SLASH_BUFFREMINDER1", "SLASH_BUFFREMINDER2",
+	},
+}
