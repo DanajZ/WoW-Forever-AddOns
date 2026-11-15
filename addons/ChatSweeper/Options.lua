@@ -50,9 +50,10 @@ function ns.BuildOptions()
 	sub:SetPoint("TOPLEFT", 16, y)
 	sub:SetWidth(600)
 	sub:SetJustifyH("LEFT")
-	sub:SetText("Ticked message types show as normal, then get deleted from the chat window after the delay. "
-		.. "A delay of 0 means \"when the line has faded out\" (the window's fade time, normally about 2 minutes). "
-		.. "Scrolling up or hovering the chat makes faded lines visible again; deleted lines are gone for good. "
+	sub:SetText("Ticked message types show as normal, then get deleted from the chat window "
+		.. "when they have faded out (the window's fade time, normally about 2 minutes), "
+		.. "or a set number of seconds after they arrived, whichever comes first. "
+		.. "Hovering or scrolling the chat makes faded lines visible again; deleted lines are gone for good. "
 		.. "/csweep help lists slash commands.")
 	y = y - 52
 
@@ -123,8 +124,11 @@ function ns.BuildOptions()
 	-- Message types ------------------------------------------------------
 	local hint = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	hint:SetPoint("TOPLEFT", 16, y)
-	hint:SetText("Tick a type to delete it. The box is the delay in seconds (0 = when faded).")
+	hint:SetText("Tick a type to delete it. Faded: delete once the line fades out. "
+		.. "Secs: delete that many seconds after it arrives (0 = off).")
 	y = y - 20
+
+	local FADE_X, BOX_X = 196, 228   -- offsets of the "faded" checkbox and seconds box in a row
 
 	local function MakeTypeRow(e, x, yy)
 		local setting = db.types[e.key]
@@ -134,10 +138,29 @@ function ns.BuildOptions()
 				setting.on = v
 				if not v then ns.ForgetKey(e.key) end
 			end)
+		cb.label:SetWidth(FADE_X - 30)
+		cb.label:SetJustifyH("LEFT")
+		cb.label:SetWordWrap(false)
+
+		-- With no seconds set, "when faded" is the only trigger and stays on.
+		local fadeCb = MakeCheck(content, "", x + FADE_X, yy,
+			function() return setting.fade or setting.delay <= 0 end,
+			function(v)
+				setting.fade = v or setting.delay <= 0
+				ns.RefreshOptions()
+			end)
+		fadeCb:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText("Delete when faded")
+			GameTooltip:AddLine("Delete the line once it has faded out of the chat window.", 1, 1, 1, true)
+			GameTooltip:AddLine("Always on when Secs is 0.", nil, nil, nil, true)
+			GameTooltip:Show()
+		end)
+		fadeCb:SetScript("OnLeave", GameTooltip_Hide)
 
 		local box = CreateFrame("EditBox", nil, content, "InputBoxTemplate")
 		box:SetSize(44, 20)
-		box:SetPoint("TOPLEFT", x + 210, yy - 2)
+		box:SetPoint("TOPLEFT", x + BOX_X + 6, yy - 2)
 		box:SetAutoFocus(false)
 		box:SetNumeric(true)
 		box:SetMaxLetters(5)
@@ -145,8 +168,10 @@ function ns.BuildOptions()
 		local function Save(self)
 			local v = tonumber(self:GetText())
 			if v then setting.delay = v end
+			if setting.delay <= 0 then setting.fade = true end
 			self:SetText(tostring(setting.delay))
 			self:ClearFocus()
+			fadeCb.Refresh()
 		end
 		box:SetScript("OnEnterPressed", Save)
 		box:SetScript("OnEditFocusLost", Save)
@@ -191,6 +216,12 @@ function ns.BuildOptions()
 		if col == 1 then leftRows = leftRows + rows end
 		local x = 16 + (col - 1) * COL_W
 		Header(section.title, x, colY[col])
+		local fadeHdr = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+		fadeHdr:SetPoint("TOP", content, "TOPLEFT", x + 8 + FADE_X + 12, colY[col] - 2)
+		fadeHdr:SetText("Faded")
+		local secsHdr = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+		secsHdr:SetPoint("TOP", content, "TOPLEFT", x + 8 + BOX_X + 6 + 22, colY[col] - 2)
+		secsHdr:SetText("Secs")
 		colY[col] = colY[col] - 20
 		for _, e in ipairs(section.entries) do
 			MakeTypeRow(e, x + 8, colY[col])
