@@ -4,7 +4,7 @@ World of Warcraft addons for the WoW Forever client (interface 16001).
 
 | Addon | Description |
 | --- | --- |
-| [QuestMobMarker](addons/QuestMobMarker) | Quest icon above enemy nameplates for mobs you still need. |
+| [ForeverUI](addons/ForeverUI) | Small UI improvements: bags, action bar art, micro menu, XP on the player frame, quest icons above enemy nameplates. |
 
 ## Setup
 
@@ -19,9 +19,9 @@ Point `WOW_ADDONS` at your game's `Interface\AddOns` folder (one time, per user)
 ```powershell
 # Copy repo addons into $env:WOW_ADDONS (a snapshot: switching branches doesn't change the game's copy)
 powershell -ExecutionPolicy Bypass -File scripts\Deploy-Addon.ps1                       # all addons
-powershell -ExecutionPolicy Bypass -File scripts\Deploy-Addon.ps1 -Name QuestMobMarker  # one addon
+powershell -ExecutionPolicy Bypass -File scripts\Deploy-Addon.ps1 -Name ForeverUI  # one addon
 powershell -ExecutionPolicy Bypass -File scripts\Deploy-Addon.ps1 -Status               # what's deployed, from which branch/commit
-powershell -ExecutionPolicy Bypass -File scripts\Deploy-Addon.ps1 -Name QuestMobMarker -Remove
+powershell -ExecutionPolicy Bypass -File scripts\Deploy-Addon.ps1 -Name ForeverUI -Remove
 ```
 
 Re-run the deploy after editing code, then `/reload` in-game. New files or TOC changes need a full client restart. A same-named folder that this script didn't create is moved to `AddOns.backup\`, never deleted.
@@ -29,7 +29,7 @@ Re-run the deploy after editing code, then `/reload` in-game. New files or TOC c
 ## Zip for sharing
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\Package-Addon.ps1 -Name QuestMobMarker   # -> dist\
+powershell -ExecutionPolicy Bypass -File scripts\Package-Addon.ps1 -Name ForeverUI   # -> dist\
 ```
 
 Extract the zip into another machine's `Interface\AddOns\`.
