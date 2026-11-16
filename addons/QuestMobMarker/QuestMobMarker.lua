@@ -49,9 +49,20 @@ local function Clean(s)
 	return s
 end
 
+-- In combat the unit tooltip gains a "40% Threat" line, which the percent
+-- pattern below would otherwise read as an unfinished quest objective.
+local THREAT_PATTERN = "^%d+%% Threat$"
+if type(THREAT_TOOLTIP) == "string" then
+	THREAT_PATTERN = "^" .. THREAT_TOOLTIP:gsub("([%(%)%.%[%]%*%+%-%?%^%$])", "%%%1"):gsub("%%d", "%%d+") .. "$"
+end
+local function IsThreatLine(s)
+	return s:match(THREAT_PATTERN) ~= nil or s:match("^%d+%% Threat$") ~= nil
+end
+
 -- Returns name, current, max for an objective line (or nil)
 local function ParseObjective(text)
 	local s = Clean(text)
+	if IsThreatLine(s) then return nil end
 	-- "3/8 Kobold Worker slain"
 	local cur, max, name = s:match("^(%d+)%s*/%s*(%d+)%s+(.+)$")
 	if cur then return name, tonumber(cur), tonumber(max) end
@@ -100,9 +111,14 @@ local function GetTooltipLines(unit)
 		local data = C_TooltipInfo.GetUnit(unit)
 		if data and data.lines then
 			if TooltipUtil and TooltipUtil.SurfaceArgs then TooltipUtil.SurfaceArgs(data) end
+			local threatType = Enum and Enum.TooltipDataLineType and Enum.TooltipDataLineType.UnitThreat
 			for _, line in ipairs(data.lines) do
 				if TooltipUtil and TooltipUtil.SurfaceArgs then TooltipUtil.SurfaceArgs(line) end
-				out[#out + 1] = line.leftText or ""
+				if threatType and line.type == threatType then
+					out[#out + 1] = ""  -- keep line numbering, drop the threat text
+				else
+					out[#out + 1] = line.leftText or ""
+				end
 			end
 			if #out > 0 then return out end
 		end
