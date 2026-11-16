@@ -155,7 +155,8 @@
         "GameTooltip_AddColoredLine",
         "TooltipDataProcessor",
         "MicroMenuContainer",
-        "THREAT_TOOLTIP"
+        "THREAT_TOOLTIP",
+        "SETTINGS_DEFAULTS"
     ],
     "Lua.type.weakUnionCheck": true
 }
