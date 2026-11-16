@@ -153,7 +153,9 @@
         "ButtonFrameTemplate_HidePortrait",
         "ChatEdit_InsertLink",
         "GameTooltip_AddColoredLine",
-        "TooltipDataProcessor"
+        "TooltipDataProcessor",
+        "MicroMenuContainer",
+        "THREAT_TOOLTIP"
     ],
     "Lua.type.weakUnionCheck": true
 }
