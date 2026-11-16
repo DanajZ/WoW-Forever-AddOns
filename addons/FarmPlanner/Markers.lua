@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- Mobs in the world:
 --   * a marker on the nameplate of mobs that drop something a tracked plan still needs
---     (the item's icon, left of the health bar; QuestMobMarker uses the space above)
+--     (the item's icon, left of the health bar; ForeverUI's quest mob icons use the space above)
 --   * tooltip lines: what it drops for your plans, and optionally its best drops
 --   * "Show Drops" in the target and focus portrait menus, opening the database
 -- Nameplates are restricted on Forever: anchoring to them works, measuring them doesn't,

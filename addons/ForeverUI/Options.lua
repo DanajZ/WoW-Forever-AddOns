@@ -3,40 +3,105 @@ local _, ns = ...
 ---------------------------------------------------------------------------
 -- Options panel (Settings > AddOns > ForeverUI)
 ---------------------------------------------------------------------------
-local ROW_H = 28
-local widgets = {}
-local content -- scroll child; every widget lives on it
+-- Laid out like Blizzard's own settings pages (Blizzard_SettingsList.xml):
+-- a GameFontHighlightHuge title, a Defaults button at the top right and the
+-- Options_HorizontalDivider under the header. Below the title sits a row of
+-- MinimalTabTemplate tabs (the same tabs as the Settings window's Game /
+-- AddOns and the Graphics page's Base / Raid). Each tab is a scroll page of
+-- sections, one per feature, with GameFontHighlightLarge headers like
+-- SettingsListSectionHeaderTemplate.
 
-local function MakeCheck(label, x, y, get, set)
-	local cb = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
-	cb:SetPoint("TOPLEFT", x, y)
+local ROW_H = 28
+local CONTENT_W = 620
+local HEADER_H = 92 -- title + tabs + divider
+local widgets = {}  -- every widget with a Refresh(), across all pages
+
+---------------------------------------------------------------------------
+-- Page: one tab's scrolling content. Widgets are placed top-down from the
+-- cursor page.y; each helper moves the cursor past what it placed.
+---------------------------------------------------------------------------
+local Page = {}
+Page.__index = Page
+
+local function CreateScroll(parent)
+	-- ScrollFrameTemplate gets the thin MinimalScrollBar that Settings uses.
+	local ok, scroll = pcall(CreateFrame, "ScrollFrame", nil, parent, "ScrollFrameTemplate")
+	if ok and scroll then return scroll, 0 end
+	return CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate"), -8
+end
+
+local function NewPage(panel, tab)
+	local scroll, barShift = CreateScroll(panel)
+	scroll:SetPoint("TOPLEFT", 0, -HEADER_H - 4)
+	scroll:SetPoint("BOTTOMRIGHT", -24 + barShift, 8)
+	local content = CreateFrame("Frame", nil, scroll)
+	content:SetSize(CONTENT_W, 100)
+	scroll:SetScrollChild(content)
+	scroll:Hide()
+	return setmetatable({ tab = tab, scroll = scroll, content = content, y = -4, modules = {} }, Page)
+end
+
+function Page:Finish()
+	self.content:SetHeight(-self.y + 20)
+end
+
+-- Starts a section for `module` (its options reset with the page's Defaults).
+function Page:Section(module, title, note)
+	if #self.modules > 0 then self.y = self.y - 16 end
+	self.modules[#self.modules + 1] = module
+	local h = self.content:CreateFontString(nil, "ARTWORK", "GameFontHighlightLarge")
+	h:SetPoint("TOPLEFT", 16, self.y)
+	h:SetText(title or module.title)
+	self.y = self.y - 26
+	if note then self:Note(note) end
+end
+
+function Page:Note(text, indent)
+	local n = self.content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	n:SetPoint("TOPLEFT", 16 + (indent or 0), self.y)
+	n:SetWidth(CONTENT_W - 30 - (indent or 0))
+	n:SetJustifyH("LEFT")
+	n:SetText(text)
+	local hgt = n:GetStringHeight() or 0
+	if hgt < 10 then hgt = 24 end -- not measured yet; assume two lines
+	self.y = self.y - math.ceil(hgt) - 8
+end
+
+function Page:Gap(px)
+	self.y = self.y - px
+end
+
+function Page:Check(label, indent, get, set)
+	local cb = CreateFrame("CheckButton", nil, self.content, "UICheckButtonTemplate")
+	cb:SetPoint("TOPLEFT", 16 + (indent or 0), self.y)
 	cb:SetSize(24, 24)
 	local t = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 	t:SetPoint("LEFT", cb, "RIGHT", 2, 0)
 	t:SetText(label)
-	cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
+	cb:SetScript("OnClick", function(b) set(b:GetChecked() and true or false) end)
 	cb.Refresh = function() cb:SetChecked(get() and true or false) end
 	widgets[#widgets + 1] = cb
+	self.y = self.y - ROW_H
 	return cb
 end
 
-local function MakeSlider(label, x, y, minV, maxV, step, get, set, fmt)
-	local s = CreateFrame("Slider", nil, content, "UISliderTemplateWithLabels")
+local function MakeSlider(parent, x, y, spec)
+	local s = CreateFrame("Slider", nil, parent, "UISliderTemplateWithLabels")
 	s:SetPoint("TOPLEFT", x, y)
 	s:SetSize(220, 17)
-	s:SetMinMaxValues(minV, maxV)
-	s:SetValueStep(step)
+	s:SetMinMaxValues(spec.min, spec.max)
+	s:SetValueStep(spec.step)
 	s:SetObeyStepOnDrag(true)
-	s.Low:SetText(minV)
-	s.High:SetText(maxV)
-	local function Label(v) s.Text:SetText((fmt or "%s: %d"):format(label, v)) end
-	s:SetScript("OnValueChanged", function(self, v, userInput)
-		v = math.floor(v / step + 0.5) * step
+	s.Low:SetText(spec.min)
+	s.High:SetText(spec.max)
+	local function Label(v) s.Text:SetText((spec.fmt or "%s: %d"):format(spec.label, v)) end
+	s:SetScript("OnValueChanged", function(_, v, userInput)
+		v = math.floor(v / spec.step + 0.5) * spec.step
 		Label(v)
-		if userInput then set(v) end
+		if userInput then spec.set(v) end
 	end)
 	s.Refresh = function()
-		local v = get()
+		local v = spec.get()
 		s:SetValue(v)
 		Label(v)
 	end
@@ -44,19 +109,50 @@ local function MakeSlider(label, x, y, minV, maxV, step, get, set, fmt)
 	return s
 end
 
-local function MakeButton(label, x, y, width, onClick)
-	local b = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
-	b:SetPoint("TOPLEFT", x, y)
+-- One or two sliders side by side. spec = { label, min, max, step, get, set, fmt }
+function Page:Sliders(left, right)
+	self.y = self.y - 18 -- room for the label above the bar
+	MakeSlider(self.content, 24, self.y, left)
+	if right then MakeSlider(self.content, 284, self.y, right) end
+	self.y = self.y - 42 -- bar + min/max labels under it
+end
+
+function Page:Button(label, indent, width, onClick)
+	local b = CreateFrame("Button", nil, self.content, "UIPanelButtonTemplate")
+	b:SetPoint("TOPLEFT", 16 + (indent or 0), self.y)
 	b:SetSize(width, 22)
 	b:SetText(label)
 	b:SetScript("OnClick", onClick)
+	self.y = self.y - 32
 	return b
 end
 
+-- A dropdown choosing one of `choices` ({ value, text } list).
+function Page:Dropdown(label, indent, width, choices, get, set)
+	local x = 24 + (indent or 0)
+	local t = self.content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	t:SetPoint("TOPLEFT", x, self.y - 4)
+	t:SetText(label)
+	local dd = CreateFrame("DropdownButton", nil, self.content, "WowStyle1DropdownTemplate")
+	dd:SetPoint("TOPLEFT", x + 150, self.y)
+	dd:SetWidth(width)
+	dd:SetupMenu(function(_, root)
+		for _, c in ipairs(choices) do
+			root:CreateRadio(c.text,
+				function() return get() == c.value end,
+				function() set(c.value) end)
+		end
+	end)
+	dd.Refresh = function() dd:GenerateMenu() end
+	widgets[#widgets + 1] = dd
+	self.y = self.y - ROW_H
+	return dd
+end
+
 -- A small square showing a color; click to open the color picker.
-local function MakeColorSwatch(label, x, y, getColor, onChange)
-	local b = CreateFrame("Button", nil, content)
-	b:SetPoint("TOPLEFT", x, y)
+function Page:Color(label, indent, getColor, onChange)
+	local b = CreateFrame("Button", nil, self.content)
+	b:SetPoint("TOPLEFT", 20 + (indent or 0), self.y)
 	b:SetSize(22, 22)
 	local bg = b:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
@@ -102,43 +198,284 @@ local function MakeColorSwatch(label, x, y, getColor, onChange)
 		})
 	end)
 	widgets[#widgets + 1] = b
+	self.y = self.y - ROW_H
 	return b
 end
 
--- A dropdown choosing one of `choices` ({ value, text } list).
-local function MakeDropdown(label, x, y, width, choices, get, set)
-	local t = content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	t:SetPoint("TOPLEFT", x, y - 4)
-	t:SetText(label)
-	local dd = CreateFrame("DropdownButton", nil, content, "WowStyle1DropdownTemplate")
-	dd:SetPoint("TOPLEFT", x + 150, y)
-	dd:SetWidth(width)
-	dd:SetupMenu(function(_, root)
-		for _, c in ipairs(choices) do
-			root:CreateRadio(c.text,
-				function() return get() == c.value end,
-				function() set(c.value) end)
+---------------------------------------------------------------------------
+-- Tab: Bags
+---------------------------------------------------------------------------
+local function BuildBags(page, db)
+	do
+		local M = ns.ReagentBag
+		local rdb = db[M.key]
+		local function Changed() ns.SettingChanged(M) end
+		page:Section(M, "Reagent bag",
+			"Shows your reagent bag's slots at the end (bottom) of the combined bag window instead of in a "
+			.. "separate window. Needs \"Combine bags\" on (click the bag icon at the top-left of your bags).")
+		page:Check("Show the reagent bag inside the combined bags", 0,
+			function() return rdb.enabled end, function(v) rdb.enabled = v; Changed() end)
+		page:Check("Draw a border around reagent slots", 0,
+			function() return rdb.border end, function(v) rdb.border = v; Changed() end)
+		page:Color("Border color", 24, function() return rdb.color end, Changed)
+		page:Sliders(
+			{ label = "Border thickness", min = 1, max = 6, step = 1,
+				get = function() return rdb.thickness end, set = function(v) rdb.thickness = v; Changed() end },
+			{ label = "Space above reagent slots", min = 0, max = 30, step = 1,
+				get = function() return rdb.gap end, set = function(v) rdb.gap = v; Changed() end })
+	end
+
+	do
+		local M = ns.BagWindow
+		local wdb = db[M.key]
+		local function Changed() ns.SettingChanged(M) end
+		page:Section(M, "Bag window")
+		page:Sliders({ label = "Bag window size", min = 50, max = 150, step = 5, fmt = "%s: %d%%",
+			get = function() return wdb.scale end, set = function(v) wdb.scale = v; Changed() end })
+		page:Check("Let me drag the bag window (by its title bar or border)", 0,
+			function() return wdb.movable end, function(v) wdb.movable = v; Changed() end)
+		page:Button("Reset bag window position", 24, 190, function()
+			M.ResetPosition()
+			ns.RefreshOptions()
+		end)
+		page:Check("Show a Disenchant button left of the bag search box (if you know Disenchant)", 0,
+			function() return wdb.disenchant end, function(v) wdb.disenchant = v; Changed() end)
+		page:Sliders({ label = "Disenchant button size", min = 14, max = 36, step = 1,
+			get = function() return wdb.disenchantSize end, set = function(v) wdb.disenchantSize = v; Changed() end })
+		page:Note("Click it, then click the item. Blizzard doesn't let addons show or move spell buttons in combat, "
+			.. "so it's hidden while you're in combat.")
+	end
+
+	do
+		local M = ns.BagBar
+		local bdb = db[M.key]
+		local function Changed() ns.SettingChanged(M) end
+		page:Section(M, "Bag slots bar",
+			"The backpack and bag slot buttons (bottom right). Attached, the bar sits under your money "
+			.. "while the bags are open, so you can swap bags right there.")
+		page:Check("Hide it from its normal spot", 0,
+			function() return bdb.hide end, function(v) bdb.hide = v; Changed() end)
+		page:Check("Show it under the bag window while bags are open", 0,
+			function() return bdb.attach end, function(v) bdb.attach = v; Changed() end)
+		page:Check("Make it as wide as the bag window", 24,
+			function() return bdb.matchWidth end, function(v) bdb.matchWidth = v; Changed() end)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Tab: Action Bars
+---------------------------------------------------------------------------
+local function BuildActionBars(page, db)
+	do
+		local M = ns.BarArt
+		local adb = db[M.key]
+		local function Changed() ns.SettingChanged(M) end
+		page:Section(M, "Action bar art",
+			"Gives action bars 2-8 the main action bar's art: the frame behind the bar, the button slots and "
+			.. "the dividers between buttons. Each bar also gets a \"Hide Bar Art\" checkbox in Edit Mode.")
+		for _, entry in ipairs(M.BARS) do
+			page:Check("Show bar art on " .. (entry.label or entry.fallback), 0,
+				function() return not adb.hideArt[entry.name] end,
+				function(v) adb.hideArt[entry.name] = not v; Changed() end)
 		end
+	end
+
+	do
+		local M = ns.MicroMenu
+		local mdb = db[M.key]
+		local function Changed() ns.SettingChanged(M) end
+		page:Section(M, "Micro menu",
+			"The small buttons at the bottom right (Character, Talents, Legacy, ...). \"Notification\" means "
+			.. "the button's red badge or flashing border. Buttons not listed with that choice never get one on "
+			.. "this client. Keybindings still work for hidden buttons.")
+		page:Check("Hide micro menu buttons as chosen below", 0,
+			function() return mdb.enabled end, function(v) mdb.enabled = v; Changed() end)
+		page:Check("Hide the menu's frame when no buttons are showing", 24,
+			function() return mdb.hideBorderWhenEmpty end, function(v) mdb.hideBorderWhenEmpty = v; Changed() end)
+		page:Gap(6)
+		for _, info in ipairs(M.BUTTONS) do
+			local choices = { { value = "show", text = M.MODE_LABELS.show }, { value = "hide", text = M.MODE_LABELS.hide } }
+			if info.notify then choices[#choices + 1] = { value = "notify", text = M.MODE_LABELS.notify } end
+			if info.points then choices[#choices + 1] = { value = "points", text = M.MODE_LABELS.points } end
+			page:Dropdown(info.label, 0, 260, choices,
+				function() return mdb.buttons[info.name] or info.default end,
+				function(v) mdb.buttons[info.name] = v; Changed() end)
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Tab: Player Frame
+---------------------------------------------------------------------------
+local function BuildPlayerFrame(page, db)
+	local M = ns.PlayerXP
+	local xdb = db[M.key]
+	local function Changed() ns.SettingChanged(M) end
+	page:Section(M, "Experience",
+		"Fills the strip behind your name on the player frame with your experience, using the XP bar's "
+		.. "colors (purple, or blue while rested). Hidden at max level. /fui xp test sweeps it so you can see it.")
+	page:Check("Show XP behind the name on the player frame", 0,
+		function() return xdb.enabled end, function(v) xdb.enabled = v; Changed() end)
+	page:Check("Show how far rested XP reaches", 0,
+		function() return xdb.rested end, function(v) xdb.rested = v; Changed() end)
+	page:Check("Add XP details to the player frame tooltip", 0,
+		function() return xdb.tooltip end, function(v) xdb.tooltip = v; Changed() end)
+	page:Check("Hide Blizzard's experience bar (also in Edit Mode when you select the Experience Bar)", 0,
+		function() return xdb.hideStockBar end, function(v) xdb.hideStockBar = v; Changed() end)
+
+	page:Section(M, "Text")
+	page:Dropdown("Show XP numbers", 0, 160, M.TEXT_MODES,
+		function() return xdb.text end, function(v) xdb.text = v; Changed() end)
+	page:Note("The numbers (1,234 / 5,678) take your name's place, and the percent sits at the right end. "
+		.. "Your name is hidden while they show.")
+	page:Check("Always hide my name on the player frame", 0,
+		function() return xdb.hideName end, function(v) xdb.hideName = v; Changed() end)
+
+	page:Section(M, "Look and position")
+	page:Sliders(
+		{ label = "Opacity", min = 10, max = 100, step = 5, fmt = "%s: %d%%",
+			get = function() return xdb.alpha end, set = function(v) xdb.alpha = v; Changed() end },
+		{ label = "Height", min = 1, max = 20, step = 1,
+			get = function() return xdb.height end, set = function(v) xdb.height = v; Changed() end })
+	page:Sliders(
+		{ label = "Move right / left", min = -20, max = 20, step = 1,
+			get = function() return xdb.x end, set = function(v) xdb.x = v; Changed() end },
+		{ label = "Move up / down", min = -20, max = 20, step = 1,
+			get = function() return xdb.y end, set = function(v) xdb.y = v; Changed() end })
+	page:Sliders({ label = "Width adjust", min = -60, max = 40, step = 1,
+		get = function() return xdb.widthAdjust end, set = function(v) xdb.widthAdjust = v; Changed() end })
+end
+
+---------------------------------------------------------------------------
+-- Tab: Nameplates
+---------------------------------------------------------------------------
+local function BuildNameplates(page, db)
+	local M = ns.QuestMobs
+	local qdb = db[M.key]
+	local function Changed() ns.SettingChanged(M) end
+	page:Section(M, "Quest mob icons",
+		"Shows a quest icon above enemy nameplates for mobs you still need for a quest (kill objective or "
+		.. "quest item drop). Icons only appear where nameplates are shown. /fui quest target shows how "
+		.. "your target's tooltip is read.")
+	local top = page.y
+	page:Check("Show quest icons above enemies", 0,
+		function() return qdb.showIcons end, function(v) qdb.showIcons = v; Changed() end)
+	page:Check("Keep the icon above buffs and debuffs", 0,
+		function() return qdb.avoidAuras end, function(v) qdb.avoidAuras = v; Changed() end)
+	page:Sliders(
+		{ label = "Icon size", min = 12, max = 80, step = 1, fmt = "%s: %d px",
+			get = function() return qdb.size end, set = function(v) qdb.size = v; Changed() end },
+		{ label = "Opacity", min = 10, max = 100, step = 5, fmt = "%s: %d%%",
+			get = function() return math.floor(qdb.alpha * 100 + 0.5) end,
+			set = function(v) qdb.alpha = v / 100; Changed() end })
+	page:Sliders({ label = "Extra height", min = -20, max = 60, step = 1,
+		get = function() return qdb.yOffset end, set = function(v) qdb.yOffset = v; Changed() end })
+
+	-- Preview of the icon at the chosen size and opacity, right of the checkboxes.
+	local preview = page.content:CreateTexture(nil, "ARTWORK")
+	preview:SetTexture(M.ICON_TEXTURE)
+	preview:SetPoint("CENTER", page.content, "TOPLEFT", 470, top - 30)
+	local label = page.content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	label:SetPoint("TOP", page.content, "TOPLEFT", 470, top - 74)
+	label:SetText("Preview")
+	widgets[#widgets + 1] = { Refresh = function()
+		preview:SetSize(qdb.size, qdb.size)
+		preview:SetAlpha(qdb.alpha)
+	end }
+end
+
+local TABS = {
+	{ key = "bags",        text = "Bags",         build = BuildBags },
+	{ key = "actionbars",  text = "Action Bars",  build = BuildActionBars },
+	{ key = "playerframe", text = "Player Frame", build = BuildPlayerFrame },
+	{ key = "nameplates",  text = "Nameplates",   build = BuildNameplates },
+}
+
+---------------------------------------------------------------------------
+-- Panel
+---------------------------------------------------------------------------
+local pages = {}
+local currentPage
+
+local function SelectTab(key)
+	local found
+	for _, page in ipairs(pages) do
+		if page.tab.key == key then found = page end
+	end
+	found = found or pages[1]
+	for _, page in ipairs(pages) do
+		local on = page == found
+		page.scroll:SetShown(on)
+		page.tabButton:SetSelected(on)
+	end
+	currentPage = found
+	ns.db.optionsTab = found.tab.key
+end
+
+-- "Defaults" resets the features on the current tab (after a confirmation,
+-- like Blizzard's Defaults button).
+local function ResetCurrentTab()
+	if not currentPage then return end
+	local done = {}
+	for _, module in ipairs(currentPage.modules) do
+		if not done[module] then
+			done[module] = true
+			ns.ResetModule(module)
+		end
+	end
+	ns.RefreshOptions()
+	ns.Msg(currentPage.tab.text .. " options reset to defaults.")
+end
+
+StaticPopupDialogs["FOREVERUI_RESET_TAB"] = {
+	text = "Reset all %s options to their defaults?",
+	button1 = YES,
+	button2 = NO,
+	OnAccept = function() ns.Try("options reset", ResetCurrentTab) end,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+}
+
+local function BuildHeader(panel)
+	local title = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightHuge")
+	title:SetPoint("TOPLEFT", 7, -22)
+	title:SetText("ForeverUI")
+
+	local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	hint:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 12, 2)
+	hint:SetText("/fui help  ·  /fui debug")
+
+	local defaults = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	defaults:SetSize(96, 22)
+	defaults:SetPoint("TOPRIGHT", -36, -16)
+	defaults:SetText(SETTINGS_DEFAULTS or "Defaults")
+	defaults:SetScript("OnClick", function()
+		if currentPage then StaticPopup_Show("FOREVERUI_RESET_TAB", currentPage.tab.text) end
 	end)
-	dd.Refresh = function() dd:GenerateMenu() end
-	widgets[#widgets + 1] = dd
-	return dd
-end
 
-local function Header(text, y)
-	local h = content:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-	h:SetPoint("TOPLEFT", 16, y)
-	h:SetText(text)
-	return y - 24
-end
+	local divider = panel:CreateTexture(nil, "ARTWORK")
+	divider:SetAtlas("Options_HorizontalDivider", true)
+	divider:SetPoint("TOP", 0, -HEADER_H + 4)
 
-local function Note(text, y, height)
-	local n = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	n:SetPoint("TOPLEFT", 16, y)
-	n:SetWidth(600)
-	n:SetJustifyH("LEFT")
-	n:SetText(text)
-	return y - (height or 30)
+	local prev
+	for _, page in ipairs(pages) do
+		local tab = CreateFrame("Button", nil, panel, "MinimalTabTemplate")
+		tab.tabText = page.tab.text
+		tab.Text:SetText(page.tab.text)
+		tab:SetSize(tab.Text:GetStringWidth() + 40, 37)
+		if prev then
+			tab:SetPoint("BOTTOMLEFT", prev, "BOTTOMRIGHT", 5, 0)
+		else
+			tab:SetPoint("BOTTOMLEFT", panel, "TOPLEFT", 12, -HEADER_H + 4)
+		end
+		tab:SetScript("OnClick", function()
+			if PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB) end
+			SelectTab(page.tab.key)
+		end)
+		page.tabButton = tab
+		prev = tab
+	end
 end
 
 function ns.BuildOptions()
@@ -147,196 +484,20 @@ function ns.BuildOptions()
 	local panel = CreateFrame("Frame")
 	panel.name = "ForeverUI"
 
-	local scroll = CreateFrame("ScrollFrame", "ForeverUIOptionsScroll", panel, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", 0, -8)
-	scroll:SetPoint("BOTTOMRIGHT", -30, 8)
-	content = CreateFrame("Frame", nil, scroll)
-	content:SetSize(640, 100)
-	scroll:SetScrollChild(content)
-
-	local y = -8
-	local title = content:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
-	title:SetPoint("TOPLEFT", 16, y)
-	title:SetText("ForeverUI")
-	y = y - 30
-	y = Note("Small UI improvements. /fui help lists slash commands; /fui debug shows what each feature is doing.", y, 26)
-
-	-- Reagent bag ----------------------------------------------------------
-	do
-		local M = ns.ReagentBag
-		local rdb = db[M.key]
-		local function Changed() ns.SettingChanged(M) end
-		y = Header("Reagent bag", y)
-		y = Note("Shows your reagent bag's slots at the end (bottom) of the combined bag window instead of in a "
-			.. "separate window. Needs \"Combine bags\" on (click the bag icon at the top-left of your bags).", y)
-		MakeCheck("Show the reagent bag inside the combined bags", 16, y,
-			function() return rdb.enabled end, function(v) rdb.enabled = v; Changed() end)
-		y = y - ROW_H
-		MakeCheck("Draw a border around reagent slots", 16, y,
-			function() return rdb.border end, function(v) rdb.border = v; Changed() end)
-		y = y - ROW_H
-		MakeColorSwatch("Border color", 20, y, function() return rdb.color end, Changed)
-		y = y - ROW_H - 18
-		MakeSlider("Border thickness", 24, y, 1, 6, 1,
-			function() return rdb.thickness end, function(v) rdb.thickness = v; Changed() end)
-		y = y - 50
-		MakeSlider("Space above reagent slots", 24, y, 0, 30, 1,
-			function() return rdb.gap end, function(v) rdb.gap = v; Changed() end)
-		y = y - 40
-		MakeButton("Reset reagent options", 16, y, 170, function()
-			ns.ResetModule(M)
-			ns.RefreshOptions()
-		end)
-		y = y - 40
+	for _, tab in ipairs(TABS) do
+		local page = NewPage(panel, tab)
+		ns.Try("options " .. tab.key, tab.build, page, db)
+		page:Finish()
+		pages[#pages + 1] = page
 	end
-
-	-- Bag window -----------------------------------------------------------
-	do
-		local M = ns.BagWindow
-		local wdb = db[M.key]
-		local function Changed() ns.SettingChanged(M) end
-		y = Header("Bag window", y)
-		y = y - 14
-		MakeSlider("Bag window size", 24, y, 50, 150, 5,
-			function() return wdb.scale end, function(v) wdb.scale = v; Changed() end, "%s: %d%%")
-		y = y - 40
-		MakeCheck("Let me drag the bag window (by its title bar or border)", 16, y,
-			function() return wdb.movable end, function(v) wdb.movable = v; Changed() end)
-		y = y - ROW_H + 2
-		MakeButton("Reset bag window position", 40, y, 190, function()
-			M.ResetPosition()
-			ns.RefreshOptions()
-		end)
-		y = y - 34
-		MakeCheck("Show a Disenchant button left of the bag search box (if you know Disenchant)", 16, y,
-			function() return wdb.disenchant end, function(v) wdb.disenchant = v; Changed() end)
-		y = y - ROW_H - 18
-		MakeSlider("Disenchant button size", 24, y, 14, 36, 1,
-			function() return wdb.disenchantSize end, function(v) wdb.disenchantSize = v; Changed() end)
-		y = y - 40
-		y = Note("Click it, then click the item. Blizzard doesn't let addons show or move spell buttons in combat, "
-			.. "so it's hidden while you're in combat.", y, 36)
-	end
-
-	-- Bag slots bar --------------------------------------------------------
-	do
-		local M = ns.BagBar
-		local bdb = db[M.key]
-		local function Changed() ns.SettingChanged(M) end
-		y = Header("Bag slots bar", y)
-		y = Note("The backpack and bag slot buttons (bottom right). Attached, the bar sits under your money "
-			.. "while the bags are open, so you can swap bags right there.", y)
-		MakeCheck("Hide it from its normal spot", 16, y,
-			function() return bdb.hide end, function(v) bdb.hide = v; Changed() end)
-		y = y - ROW_H
-		MakeCheck("Show it under the bag window while bags are open", 16, y,
-			function() return bdb.attach end, function(v) bdb.attach = v; Changed() end)
-		y = y - ROW_H
-		MakeCheck("Make it as wide as the bag window", 40, y,
-			function() return bdb.matchWidth end, function(v) bdb.matchWidth = v; Changed() end)
-		y = y - ROW_H
-		y = y - 12
-	end
-
-	-- Micro menu -----------------------------------------------------------
-	do
-		local M = ns.MicroMenu
-		local mdb = db[M.key]
-		local function Changed() ns.SettingChanged(M) end
-		y = Header("Micro menu", y)
-		y = Note("The small buttons at the bottom right (Character, Talents, Legacy, ...). \"Notification\" means "
-			.. "the button's red badge or flashing border. Buttons not listed with that choice never get one on "
-			.. "this client. Keybindings still work for hidden buttons.", y, 40)
-		MakeCheck("Hide micro menu buttons as chosen below", 16, y,
-			function() return mdb.enabled end, function(v) mdb.enabled = v; Changed() end)
-		y = y - ROW_H
-		MakeCheck("Hide the menu's frame when no buttons are showing", 40, y,
-			function() return mdb.hideBorderWhenEmpty end, function(v) mdb.hideBorderWhenEmpty = v; Changed() end)
-		y = y - ROW_H - 6
-		for _, info in ipairs(M.BUTTONS) do
-			local choices = { { value = "show", text = M.MODE_LABELS.show }, { value = "hide", text = M.MODE_LABELS.hide } }
-			if info.notify then choices[#choices + 1] = { value = "notify", text = M.MODE_LABELS.notify } end
-			if info.points then choices[#choices + 1] = { value = "points", text = M.MODE_LABELS.points } end
-			MakeDropdown(info.label, 24, y, 260, choices,
-				function() return mdb.buttons[info.name] or info.default end,
-				function(v) mdb.buttons[info.name] = v; Changed() end)
-			y = y - ROW_H
-		end
-		y = y - 10
-	end
-
-	-- Player frame XP ---------------------------------------------------------
-	do
-		local M = ns.PlayerXP
-		local xdb = db[M.key]
-		local function Changed() ns.SettingChanged(M) end
-		y = Header("Player frame XP", y)
-		y = Note("Fills the strip behind your name on the player frame with your experience, using the XP bar's "
-			.. "colors (purple, or blue while rested). Hidden at max level. /fui xp test sweeps it so you can see it.", y)
-		MakeCheck("Show XP behind the name on the player frame", 16, y,
-			function() return xdb.enabled end, function(v) xdb.enabled = v; Changed() end)
-		y = y - ROW_H
-		MakeCheck("Show how far rested XP reaches", 16, y,
-			function() return xdb.rested end, function(v) xdb.rested = v; Changed() end)
-		y = y - ROW_H
-		MakeCheck("Add XP details to the player frame tooltip", 16, y,
-			function() return xdb.tooltip end, function(v) xdb.tooltip = v; Changed() end)
-		y = y - ROW_H - 4
-		MakeDropdown("Show XP numbers", 24, y, 160, M.TEXT_MODES,
-			function() return xdb.text end, function(v) xdb.text = v; Changed() end)
-		y = y - ROW_H - 2
-		y = Note("The numbers (1,234 / 5,678) take your name's place, and the percent sits at the right end. "
-			.. "Your name is hidden while they show.", y, 22)
-		MakeCheck("Always hide my name on the player frame", 16, y,
-			function() return xdb.hideName end, function(v) xdb.hideName = v; Changed() end)
-		y = y - ROW_H
-		MakeCheck("Hide Blizzard's experience bar (also in Edit Mode when you select the Experience Bar)", 16, y,
-			function() return xdb.hideStockBar end, function(v) xdb.hideStockBar = v; Changed() end)
-		y = y - ROW_H - 18
-		MakeSlider("Opacity", 24, y, 10, 100, 5,
-			function() return xdb.alpha end, function(v) xdb.alpha = v; Changed() end, "%s: %d%%")
-		MakeSlider("Height", 284, y, 1, 20, 1,
-			function() return xdb.height end, function(v) xdb.height = v; Changed() end)
-		y = y - 50
-		MakeSlider("Move right / left", 24, y, -20, 20, 1,
-			function() return xdb.x end, function(v) xdb.x = v; Changed() end)
-		MakeSlider("Move up / down", 284, y, -20, 20, 1,
-			function() return xdb.y end, function(v) xdb.y = v; Changed() end)
-		y = y - 50
-		MakeSlider("Width adjust", 24, y, -60, 40, 1,
-			function() return xdb.widthAdjust end, function(v) xdb.widthAdjust = v; Changed() end)
-		y = y - 40
-		MakeButton("Reset player frame XP options", 16, y, 220, function()
-			ns.ResetModule(M)
-			ns.RefreshOptions()
-		end)
-		y = y - 40
-	end
-
-	-- Action bar art -----------------------------------------------------------
-	do
-		local M = ns.BarArt
-		local adb = db[M.key]
-		local function Changed() ns.SettingChanged(M) end
-		y = Header("Action bar art", y)
-		y = Note("Gives action bars 2-8 the main action bar's art: the frame behind the bar, the button slots and "
-			.. "the dividers between buttons. Each bar also gets a \"Hide Bar Art\" checkbox in Edit Mode.", y)
-		for _, entry in ipairs(M.BARS) do
-			MakeCheck("Show bar art on " .. (entry.label or entry.fallback), 16, y,
-				function() return not adb.hideArt[entry.name] end,
-				function(v) adb.hideArt[entry.name] = not v; Changed() end)
-			y = y - ROW_H
-		end
-		y = y - 12
-	end
-
-	content:SetHeight(-y + 20)
+	BuildHeader(panel)
 
 	function ns.RefreshOptions()
 		for _, w in ipairs(widgets) do w.Refresh() end
 	end
 	panel:SetScript("OnShow", ns.RefreshOptions)
 	ns.RefreshOptions()
+	SelectTab(db.optionsTab)
 
 	if Settings and Settings.RegisterCanvasLayoutCategory then
 		local cat = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
@@ -348,7 +509,9 @@ function ns.BuildOptions()
 	ns.panel = panel
 end
 
-function ns.OpenOptions()
+-- Opens the options, optionally on a tab ("bags", "actionbars", "playerframe", "nameplates").
+function ns.OpenOptions(tabKey)
+	if tabKey and #pages > 0 then SelectTab(tabKey) end
 	if Settings and Settings.OpenToCategory and ns.category then
 		local ok = pcall(Settings.OpenToCategory, ns.category:GetID())
 		if ok then return end

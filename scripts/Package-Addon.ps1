@@ -4,8 +4,8 @@
   For your own machine, use Deploy-Addon.ps1 instead (copies straight into AddOns).
 
 .EXAMPLE
-  .\scripts\Package-Addon.ps1 -Name QuestMobMarker
-  .\scripts\Package-Addon.ps1 -Name QuestMobMarker -Version v1.1.0
+  .\scripts\Package-Addon.ps1 -Name ForeverUI
+  .\scripts\Package-Addon.ps1 -Name ForeverUI -Version v1.1.0
 
 .NOTES
   - Zip layout is <Name>/<files>, which is what WoW expects when extracted into AddOns.

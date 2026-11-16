@@ -20,17 +20,11 @@ globals = {
 	"StaticPopupDialogs",
 }
 
-files["addons/QuestMobMarker/"] = {
-	globals = {
-		"QuestMobMarker", "QuestMobMarkerDB",
-		"SLASH_QUESTMOBMARKER1", "SLASH_QUESTMOBMARKER2",
-	},
-}
-
 files["addons/ForeverUI/"] = {
 	globals = {
 		"ForeverUIDB",
 		"SLASH_FOREVERUI1", "SLASH_FOREVERUI2",
+		"SLASH_FOREVERUIQMM1",
 	},
 }
 
