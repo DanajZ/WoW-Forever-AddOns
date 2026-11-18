@@ -1,34 +1,39 @@
 local _, ns = ...
 
--- The mob & drop database (Data\Database.lua, built by tools/dropdata): names of every
--- spawned NPC, lootable object and droppable item, and each NPC's and object's drops.
--- Entries stay packed strings until something asks for one.
+-- The mob & drop database, now ForeverDB's (a required dependency). This adapter keeps the
+-- shapes the rest of FarmPlanner was written against:
+--   DB.Npc(id)    { id, name, minLevel, maxLevel, rank, drops = { { kind = "k"|"s"|"p", itemID, chance, quest } } }
+--   DB.Object(id) { id, name, drops = { { kind = "o", itemID, chance, quest } } }
+--   DB.ItemSources(itemID)  { { kind = "k"|"s"|"p"|"o", id, chance, quest } }, best first
+-- Chances are 0..1.
 local DB = {}
 ns.DB = DB
 
+local KIND = { kill = "k", skin = "s", pickpocket = "p", object = "o" }
+local MIN_CHANCE = 0.005 -- the planner's fallback sources: what the old database kept (0.5%+)
+
 local npcCache, objectCache = {}, {}
 
-local function Data()
-	return ns.Database or { npcs = {}, objects = {}, items = {} }
+local function FDB()
+	local api = rawget(_G, "ForeverDB")
+	return api and api.IsReady() and api or nil
 end
 
-local function ParseDrops(packed)
-	local drops = {}
-	for kind, item, pct, quest in (packed or ""):gmatch("(%a)(%d+):([%d%.]+)(q?)") do
-		drops[#drops + 1] = { kind = kind, itemID = tonumber(item), chance = tonumber(pct) / 100, quest = quest == "q" }
-	end
-	return drops
+function DB.Ready()
+	return FDB() ~= nil
 end
 
--- { id, name, minLevel, maxLevel, rank, drops = { { kind, itemID, chance, quest } } } or nil
 function DB.Npc(id)
 	local c = npcCache[id]
 	if c == nil then
-		local packed = Data().npcs[id]
-		if packed then
-			local name, minL, maxL, rank, drops = strsplit("|", packed)
-			c = { id = id, name = name, minLevel = tonumber(minL), maxLevel = tonumber(maxL), rank = tonumber(rank) or 0,
-				drops = ParseDrops(drops) }
+		local api = FDB()
+		local r = api and api.Get("npc", id)
+		if r then
+			local drops = {}
+			for _, d in ipairs(api.NpcDrops(id)) do
+				drops[#drops + 1] = { kind = KIND[d.kind], itemID = d.itemID, chance = d.chance, quest = d.quest }
+			end
+			c = { id = id, name = r.n, minLevel = r.lmin, maxLevel = r.lmax, rank = r.rank or 0, drops = drops }
 		else
 			c = false
 		end
@@ -40,10 +45,14 @@ end
 function DB.Object(id)
 	local c = objectCache[id]
 	if c == nil then
-		local packed = Data().objects[id]
-		if packed then
-			local name, drops = strsplit("|", packed)
-			c = { id = id, name = name, drops = ParseDrops(drops) }
+		local api = FDB()
+		local r = api and api.Get("object", id)
+		if r then
+			local drops = {}
+			for _, d in ipairs(api.ObjectDrops(id)) do
+				drops[#drops + 1] = { kind = "o", itemID = d.itemID, chance = d.chance, quest = d.quest }
+			end
+			c = { id = id, name = r.n, drops = drops }
 		else
 			c = false
 		end
@@ -53,15 +62,18 @@ function DB.Object(id)
 end
 
 function DB.ItemName(itemID)
-	local packed = Data().items[itemID]
-	return C_Item.GetItemNameByID(itemID) or (packed and strsplit("|", packed)) or ("item " .. itemID)
+	local name = C_Item.GetItemNameByID(itemID)
+	if name then return name end
+	local api = FDB()
+	return api and api.Name("item", itemID) or ("item " .. itemID)
 end
 
 function DB.ItemQuality(itemID)
 	local q = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(itemID)
 	if q then return q end
-	local packed = Data().items[itemID]
-	return packed and tonumber(select(2, strsplit("|", packed))) or 1
+	local api = FDB()
+	local r = api and api.Get("item", itemID)
+	return r and r.q or 1
 end
 
 function DB.ItemColor(itemID)
@@ -69,28 +81,20 @@ function DB.ItemColor(itemID)
 	return color and color.color or HIGHLIGHT_FONT_COLOR
 end
 
--- Every NPC and object that drops an item: { { kind, id, chance, quest } }, best first.
--- A scan of the packed strings: fast enough on a click, so no reverse index is kept.
+-- Every creature and object that drops an item (kill, skinning, pickpocketing, objects), best first
 function DB.ItemSources(itemID)
 	local list = {}
-	local needle = itemID .. ":"
-	for kindTable, isObject in pairs({ [Data().npcs] = false, [Data().objects] = true }) do
-		for id, packed in pairs(kindTable) do
-			if packed:find(needle, 1, true) then
-				local drops = isObject and select(2, strsplit("|", packed)) or select(5, strsplit("|", packed))
-				for kind, item, pct, quest in (drops or ""):gmatch("(%a)(%d+):([%d%.]+)(q?)") do
-					if tonumber(item) == itemID then
-						list[#list + 1] = { kind = kind, id = id, chance = tonumber(pct) / 100, quest = quest == "q" }
-					end
-				end
-			end
+	local api = FDB()
+	for _, s in ipairs(api and api.ItemSources(itemID) or {}) do
+		if KIND[s.kind] and s.chance >= MIN_CHANCE then
+			list[#list + 1] = { kind = KIND[s.kind], id = s.id, chance = s.chance, quest = s.quest }
 		end
 	end
-	table.sort(list, function(a, b) return a.chance > b.chance end)
 	return list
 end
 
 -- What Everloot measured on Forever for one source: { [itemID] = { loots, drops, players } }
+-- (FarmPlanner's own Data\Drops.lua, which the planner also reads)
 local foreverBySource
 function DB.ForeverDrops(kind, id)
 	if not foreverBySource then
@@ -106,42 +110,8 @@ function DB.ForeverDrops(kind, id)
 	return foreverBySource[kind .. id] or {}
 end
 
----------------------------------------------------------------------------
--- Search: names containing the text, names starting with it first
----------------------------------------------------------------------------
-function DB.Search(text, limit)
-	text = strtrim(text or ""):lower()
-	if #text < 2 then return {} end
-	limit = limit or 200
-	local starts, contains = {}, {}
-	local function Consider(kind, id, name)
-		local lower = name:lower()
-		local at = lower:find(text, 1, true)
-		if at then
-			local list = at == 1 and starts or contains
-			list[#list + 1] = { kind = kind, id = id, name = name }
-		end
-	end
-	for id, packed in pairs(Data().items) do Consider("item", id, (strsplit("|", packed))) end
-	for id, packed in pairs(Data().npcs) do Consider("npc", id, (strsplit("|", packed))) end
-	for id, packed in pairs(Data().objects) do Consider("object", id, (strsplit("|", packed))) end
-	local function ByName(a, b) return a.name < b.name end
-	table.sort(starts, ByName)
-	table.sort(contains, ByName)
-	local out = {}
-	for _, list in ipairs({ starts, contains }) do
-		for _, r in ipairs(list) do
-			if #out >= limit then return out, true end
-			out[#out + 1] = r
-		end
-	end
-	return out, false
-end
-
--- The NPC id in a unit's GUID ("Creature-0-...-npcID-spawnUID"), or nil for players and pets
+-- The NPC id of a unit, or nil (players, pets, and units whose identity the client hides)
 function DB.UnitNpcID(unit)
-	local guid = unit and UnitGUID(unit)
-	if not guid then return nil end
-	local unitType, _, _, _, _, id = strsplit("-", guid)
-	if unitType == "Creature" or unitType == "Vehicle" then return tonumber(id) end
+	local api = rawget(_G, "ForeverDB")
+	return api and api.UnitNpcID(unit)
 end

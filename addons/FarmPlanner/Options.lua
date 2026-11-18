@@ -1,100 +1,17 @@
-local ADDON_NAME, ns = ...
+local _, ns = ...
 
--- The options panel (Esc > Options > AddOns > FarmPlanner, or /farm options), the
--- minimap button and the addon compartment entry.
+-- The options panel (Esc > Options > AddOns > FarmPlanner, or /farm options).
 local O = {}
 ns.Options = O
 
-local ICON = "Interface\\Icons\\INV_Misc_Map_01"
 local category
 
 ---------------------------------------------------------------------------
--- Actions shared by the panel, the minimap button and the compartment
+-- Actions
 ---------------------------------------------------------------------------
-local function OpenMenu(owner)
-	MenuUtil.CreateContextMenu(owner, function(_, root)
-		root:CreateTitle("FarmPlanner")
-		root:CreateButton("Mob & Drop Database", function() ns.Browser.Toggle() end)
-		root:CreateButton("Farm Plan on the Map", function() ns.SafeCall("open map", ns.MapPanel.Open) end)
-		root:CreateButton("Planner", function() ns.UI.Toggle() end)
-		root:CreateDivider()
-		root:CreateButton("Options", function() O.Open() end)
-	end)
-end
-
 function O.Open()
 	if category and Settings and Settings.OpenToCategory then
 		Settings.OpenToCategory(category:GetID())
-	end
-end
-
----------------------------------------------------------------------------
--- Minimap button (the round addon button look: tracking border, dark background)
----------------------------------------------------------------------------
-local button
-
-local function PlaceButton()
-	local angle = math.rad(ns.db.minimapAngle or 200)
-	local radius = (Minimap:GetWidth() / 2) + 5
-	button:ClearAllPoints()
-	button:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
-end
-
-local function BuildButton()
-	button = CreateFrame("Button", "FarmPlannerMinimapButton", Minimap)
-	button:SetSize(31, 31)
-	button:SetFrameStrata("MEDIUM")
-	button:SetFrameLevel(8)
-	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	button:RegisterForDrag("LeftButton")
-	button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
-	local bg = button:CreateTexture(nil, "BACKGROUND")
-	bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-	bg:SetSize(24, 24)
-	bg:SetPoint("CENTER", button, "TOPLEFT", 15.5, -14.5)  -- the ring's circle center
-	local icon = button:CreateTexture(nil, "ARTWORK")
-	icon:SetTexture(ICON)
-	icon:SetSize(18, 18)
-	icon:SetPoint("CENTER", button, "TOPLEFT", 15.5, -14.5)
-	local mask = button:CreateMaskTexture()
-	mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-	mask:SetAllPoints(icon)
-	icon:AddMaskTexture(mask)
-	local border = button:CreateTexture(nil, "OVERLAY")
-	border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-	border:SetSize(53, 53)
-	border:SetPoint("TOPLEFT")
-
-	button:SetScript("OnClick", function(self, mouse)
-		if mouse == "RightButton" then OpenMenu(self) else ns.Browser.Toggle() end
-	end)
-	button:SetScript("OnDragStart", function(self)
-		self:SetScript("OnUpdate", function()
-			local mx, my = Minimap:GetCenter()
-			local cx, cy = GetCursorPosition()
-			local scale = Minimap:GetEffectiveScale()
-			ns.db.minimapAngle = math.deg(math.atan2(cy / scale - my, cx / scale - mx))
-			PlaceButton()
-		end)
-	end)
-	button:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
-	button:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-		GameTooltip_SetTitle(GameTooltip, "FarmPlanner")
-		GameTooltip_AddInstructionLine(GameTooltip, "Click: Mob & Drop Database")
-		GameTooltip_AddInstructionLine(GameTooltip, "Right-click: menu.  Drag: move")
-		GameTooltip:Show()
-	end)
-	button:SetScript("OnLeave", GameTooltip_Hide)
-	PlaceButton()
-end
-
-function O.UpdateMinimapButton()
-	if ns.db.minimapButton then
-		if not button then BuildButton() end
-		button:Show()
-	elseif button then
-		button:Hide()
 	end
 end
 
@@ -112,7 +29,7 @@ local function BuildPanel()
 	title:SetText("FarmPlanner")
 	local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
-	sub:SetText("Where to farm a recipe's materials, plans with a route, and a database of mobs and their drops.")
+	sub:SetText("Where to farm a recipe's materials, and plans with a route. Mobs, items and drops: ForeverDB.")
 
 	local y = -64
 	local function Section(text)
@@ -186,16 +103,16 @@ local function BuildPanel()
 		function() ns.Markers.Rebuild() end)
 	Check("planTooltips", "Plan drops in mob tooltips", "\"Silk Cloth 18%  ·  need 20\" on mobs that drop it.",
 		function() ns.Markers.Rebuild() end)
-	Check("dropTooltips", "A mob's best drops in its tooltip", "Its three most likely drops, for any mob.")
-	Check("targetMenu", "Show Drops in the target's portrait menu", "Right-click your target's portrait: Show Drops opens the database.")
 
-	Section("Buttons")
-	Check("minimapButton", "Minimap button", "Click: database.  Right-click: menu.  Drag to move it.", O.UpdateMinimapButton)
+	local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	note:SetPoint("TOPLEFT", 24, y)
+	note:SetText("A mob's best drops in tooltips, Show in ForeverDB and the minimap button: ForeverDB's options.")
+	y = y - 24
 
 	local x = 20
 	y = y - 6
 	for _, def in ipairs({
-		{ "Mob & Drop Database", function() ns.Browser.Toggle() end },
+		{ "Open ForeverDB", function() ForeverDB.Toggle() end },
 		{ "Farm Plan on Map", function() ns.SafeCall("open map", ns.MapPanel.Open) end },
 		{ "Recalculate Routes", function() SlashCmdList.FARMPLANNER("route") end },
 	}) do
@@ -223,16 +140,4 @@ end
 
 function O.Init()
 	ns.SafeCall("options panel", BuildPanel)
-	O.UpdateMinimapButton()
-	local compartment = rawget(_G, "AddonCompartmentFrame")
-	if compartment and compartment.RegisterAddon then
-		compartment:RegisterAddon({
-			text = ADDON_NAME,
-			icon = ICON,
-			notCheckable = true,
-			func = function(_, _, _, _, mouse)
-				if mouse == "RightButton" then O.Open() else ns.Browser.Toggle() end
-			end,
-		})
-	end
 end
