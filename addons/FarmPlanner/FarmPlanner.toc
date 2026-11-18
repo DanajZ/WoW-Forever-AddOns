@@ -4,11 +4,11 @@
 ## Author: Danaj
 ## Version: @project-version@
 ## SavedVariables: FarmPlannerDB
+## Dependencies: ForeverDB
 ## OptionalDeps: QuestieDB, Auctionator
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 
 Data\Drops.lua
-Data\Database.lua
 Core.lua
 DB.lua
 Sources.lua
@@ -19,7 +19,7 @@ Plans.lua
 Tracker.lua
 MapPanel.lua
 MapOverlay.lua
-Browser.lua
 Markers.lua
 Options.lua
+ForeverDB.lua
 Professions.lua

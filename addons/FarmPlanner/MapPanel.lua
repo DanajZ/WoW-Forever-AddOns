@@ -48,18 +48,20 @@ end
 ---------------------------------------------------------------------------
 -- Opening
 ---------------------------------------------------------------------------
--- Shows the world map with the Farm Plan tab, on the plan's current (or a given) step.
+-- Shows the Farm Plan tab on the plan's current (or a given) step. FarmPlanner doesn't open or
+-- switch the world map itself (from addon code that taints the map's zoom state, and waypoints
+-- placed on it then can't be shift-clicked to copy /way): with the map closed it says so.
 function MP.Open(plan, stepIndex)
 	if plan then ns.db.mapPlanID = plan.id end
 	plan = MP.Selected()
 	local state = plan and PL.State(plan)
 	selectedStep = stepIndex or (state and state.current) or 1
 	local step = state and state.steps[selectedStep]
-	local mapID = step and PL.StopMap(step.stop)
 	if not WorldMapFrame:IsShown() then
-		if OpenWorldMap then OpenWorldMap(mapID) else ToggleWorldMap() end
-	elseif mapID then
-		WorldMapFrame:SetMapID(mapID)
+		local zone = step and step.stop and step.stop.area and S.ZoneName(step.stop.area)
+		ns.Print("open your map (" .. (GetBindingKey("TOGGLEWORLDMAP") or "M") .. "): the plan is in its Farm Plan tab"
+			.. (zone and (", next step in " .. zone) or "") .. ".")
+		return
 	end
 	if QuestMapFrame_Open then QuestMapFrame_Open(false) end
 	if panel and QuestMapFrame.SetDisplayMode then QuestMapFrame:SetDisplayMode(DISPLAY_MODE) end
@@ -67,12 +69,12 @@ function MP.Open(plan, stepIndex)
 	if ns.MapOverlay then ns.MapOverlay.Refresh() end
 end
 
--- Selects a step: the map moves to its zone and shows its spawns
+-- Selects a step and shows its spawns (on its zone's map; the map isn't switched from here)
 function MP.SelectStep(index, goTo)
 	selectedStep = index
 	local plan = MP.Selected()
 	local stop = plan and plan.route and plan.route[index]
-	if stop and PL.StopMap(stop) and WorldMapFrame:IsShown() then WorldMapFrame:SetMapID(PL.StopMap(stop)) end
+	if ns.MapOverlay and ns.MapOverlay.AreasInfo() == false then ns.MapOverlay.SetAreasHidden(false) end
 	if stop and goTo then ns.SetWaypoint(stop.area, stop.x, stop.y, stop.label) end
 	MP.Refresh()
 	if ns.MapOverlay then ns.MapOverlay.Refresh() end
@@ -216,6 +218,35 @@ function MP.Refresh()
 		return t
 	end
 
+	-- What's drawn on the map and what's tracked, with a button that clears the marks
+	-- (the planner's farm area, ForeverDB's Mark on Map pins)
+	local function OnTheMap()
+		local tracked = {}
+		for _, p in ipairs(PL.Tracked()) do tracked[#tracked + 1] = p.title end
+		local marks = {}
+		local routeAreas = ns.MapOverlay and ns.MapOverlay.AreasInfo()
+		if routeAreas then marks[#marks + 1] = "Farm areas: " .. routeAreas .. "'s route" end
+		local area = ns.MapOverlay and ns.MapOverlay.PreviewInfo()
+		if area then marks[#marks + 1] = "Farm area: " .. area end
+		local fdb = rawget(_G, "ForeverDB")
+		local pins = fdb and fdb.MapMarks and fdb.MapMarks()
+		if pins then marks[#marks + 1] = "ForeverDB pins: " .. pins end
+		Text("On the map", "GameFontNormal", 8, 4)
+		Text("Tracking: " .. (#tracked > 0 and table.concat(tracked, ", ") or "no plans"), "GameFontHighlightSmall", 12, 3)
+		for _, m in ipairs(marks) do Text(m, "GameFontHighlightSmall", 12, 3) end
+		if routeAreas == false then Text("Farm areas: hidden", "GameFontDisableSmall", 12, 3) end
+		local b = panel.ClearMarks
+		-- with nothing left to clear but hidden route areas, the button brings them back
+		b.restore = #marks == 0 and routeAreas == false
+		b:SetText(b.restore and "Show farm areas" or "Clear map marks")
+		b:SetWidth(b:GetTextWidth() + 30)
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", 10, y - 2)
+		b:SetEnabled(#marks > 0 or b.restore)
+		b:Show()
+		y = y - 32
+	end
+
 	local plan = MP.Selected()
 	panel.Header:SetShown(plan ~= nil)
 	if not plan then
@@ -224,6 +255,8 @@ function MP.Refresh()
 		Text("No farm plans yet.", "GameFontNormalLarge")
 		Text("Open a recipe in your profession window and press Farm Reagents, or type /farm and an item. "
 			.. "Then press Save Plan in the planner, and the route shows up here and on the map.", "GameFontHighlight")
+		y = y - 6
+		OnTheMap()
 		for i = nc + 1, #cards do cards[i]:Hide() end
 		for i = nr + 1, #rows do rows[i]:Hide() end
 		for i = nt + 1, #texts do texts[i]:Hide() end
@@ -248,6 +281,7 @@ function MP.Refresh()
 	h.Bar:SetValue(state.ready)
 	h.Bar.Text:SetText(("%d / %d"):format(state.ready, state.total))
 	y = y - h:GetHeight() - 6
+	OnTheMap()
 
 	-- materials: the recipe's reagents, with the base materials of crafted ones indented under them
 	Text("Materials", "GameFontNormal", 8, 4)
@@ -541,6 +575,34 @@ function MP.Init()
 
 	BuildMenus()
 	panel.Header = BuildHeader()
+	panel.ClearMarks = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+	panel.ClearMarks:SetText("Clear map marks")
+	panel.ClearMarks:SetSize(panel.ClearMarks:GetTextWidth() + 30, 22)
+	panel.ClearMarks:SetScript("OnClick", function(self)
+		if self.restore then
+			ns.MapOverlay.SetAreasHidden(false)
+		else
+			ns.MapOverlay.SetAreasHidden(true)
+			ns.MapOverlay.ClearPreview()
+			local fdb = rawget(_G, "ForeverDB")
+			if fdb and fdb.ClearMapMarks then fdb.ClearMapMarks() end
+		end
+		MP.Refresh()
+	end)
+	panel.ClearMarks:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		if self.restore then
+			GameTooltip_SetTitle(GameTooltip, "Show farm areas")
+			GameTooltip_AddNormalLine(GameTooltip, "Draws your plan's farm areas on the map again.", true)
+		else
+			GameTooltip_SetTitle(GameTooltip, "Clear map marks")
+			GameTooltip_AddNormalLine(GameTooltip, "Removes the red farm areas (your plan's route steps and the planner's), "
+				.. "and ForeverDB's Mark on Map pins. The route line and numbered steps stay. "
+				.. "Selecting a step shows its farm areas again.", true)
+		end
+		GameTooltip:Show()
+	end)
+	panel.ClearMarks:SetScript("OnLeave", GameTooltip_Hide)
 
 	panel:SetScript("OnShow", MP.Refresh)
 	local pending

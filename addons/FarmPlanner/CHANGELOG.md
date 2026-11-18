@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Faster map: farm areas are drawn as a few bars per row instead of one texture per grid cell, are built only when the map, plan or steps change (not on every zoom step or map open), and the overlay redraws at most once per frame.
+- The Farm Plan tab starts with "On the map": the plans you track, the farm area shown from the planner and ForeverDB's Mark on Map pins, and a Clear map marks button that hides all red farm areas (the route's steps and the planner's) and ForeverDB's pins; it then reads Show farm areas, and selecting a step also brings them back.
+- The mob & drop database is now ForeverDB, which FarmPlanner requires (`## Dependencies: ForeverDB`). `/farm db` opens ForeverDB; FarmPlanner's own database window and `Data/Database.lua` are gone.
+- ForeverDB owns the minimap button, the addon compartment entry, the portrait menu entry ("Show in ForeverDB" replaces "Show Drops") and the drops line in mob tooltips. FarmPlanner adds a section to ForeverDB's menu (Planner, Farm Plan on the Map, Options). Your settings for these move to ForeverDB once, and its minimap button takes FarmPlanner's old place.
+- ForeverDB item pages get the auction price and a Plan Farming button; creature and object pages list the loot you recorded from them.
+- Fix: shift-clicking a waypoint pin (copy /way) was blocked and blamed on the addon. FarmPlanner no longer registers a data provider with the world map (its route and farm areas are drawn from taint-safe hooks) and no longer opens or switches the map itself: `/farm map` and the tracker's "open map" say to open the map (the plan is in its Farm Plan tab), selecting a step no longer moves the map, and "Waypoint to the next step" no longer opens it.
+- Fix: mob IDs are no longer read from GUIDs the client hides, which raised blocked-action errors (taint log) on nameplates.
 - First version. `/farm <item>` (or a recipe item, or `/farm recipe`, or the Farm Reagents button in the profession window) ranks zones for farming each reagent: spawns from QuestieDB, filtered by your level, faction and elite status, weighted by drop rate.
 - Drop rates combine your own recorded loot, Forever rates from Everloot and Classic chances from CMaNGOS (`Data/Drops.lua`, built by `tools/dropdata`).
 - Records loot windows per NPC and object, account-wide, in `FarmPlannerDB`.

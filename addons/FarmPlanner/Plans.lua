@@ -390,7 +390,7 @@ end
 ---------------------------------------------------------------------------
 -- Going to a stop
 ---------------------------------------------------------------------------
+-- (The map isn't opened on the waypoint from here: doing that from addon code taints it.)
 function PL.GoTo(stop)
-	local openMap = rawget(_G, "OpenMapToUserWaypoint")  -- Blizzard_WorldMap
-	if ns.SetWaypoint(stop.area, stop.x, stop.y, stop.label) and openMap then openMap() end
+	ns.SetWaypoint(stop.area, stop.x, stop.y, stop.label)
 end

@@ -19,10 +19,7 @@ local DEFAULTS = {
 	minimapSpawns = true,   -- the route's farm spawns as dots on the minimap
 	markPlates = true,      -- nameplate marker on mobs that drop what tracked plans need
 	planTooltips = true,    -- plan drops in mob tooltips
-	dropTooltips = false,   -- a mob's best drops in its tooltip
-	targetMenu = true,      -- Show Drops in the target portrait menu
-	minimapButton = true,
-	minimapAngle = 200,
+	-- dropTooltips, targetMenu, minimapButton, minimapAngle: moved to ForeverDB (ForeverDB.lua)
 	-- mapPlanID: the plan shown in the map's Farm Plan tab (nil: first tracked)
 }
 
@@ -88,7 +85,7 @@ local HELP = {
 	"/farm  - open or close the planner",
 	"/farm <item>  - plan an item (shift-click a link, or type its id or exact name). A recipe plans its reagents.",
 	"/farm recipe  - plan the recipe selected in your profession window",
-	"/farm db [name]  - the mob & drop database (optionally searching for a name)",
+	"/farm db [name]  - the mob & drop database, ForeverDB (optionally searching for a name)",
 	"/farm options  - the options panel",
 	"/farm map  - open your plan on the world map (Farm Plan tab)",
 	"/farm plans  - list saved plans;  /farm plan <number>  - open one in the planner",
@@ -113,7 +110,7 @@ local function Debug()
 	print("  plan:", ns.UI.Describe())
 	print("  saved plans:", #ns.Plans.List() .. ", tracker " .. ns.Tracker.Status())
 	print("  markers:", ns.Markers.Status())
-	print("  database:", ns.Database and "loaded" or "MISSING (Data\\Database.lua)")
+	print("  database:", ns.DB.Ready() and "ForeverDB ready" or "ForeverDB data MISSING (ForeverDB_Data)")
 	for _, plan in ipairs(ns.Plans.Tracked()) do
 		print("   ", plan.id, plan.title, #(plan.route or {}) .. " stops, " .. #(plan.unsourced or {}) .. " without source")
 	end
@@ -155,9 +152,9 @@ SlashCmdList.FARMPLANNER = function(msg)
 	elseif cmd == "options" or cmd == "config" then
 		ns.Options.Open()
 	elseif cmd == "db" or cmd == "database" then
-		ns.Browser.Toggle()
+		ForeverDB.Toggle()
 	elseif cmd:match("^db ") or cmd:match("^database ") then
-		ns.Browser.Navigate({ kind = "search", text = strtrim(msg):match("^%S+%s+(.+)$") })
+		ForeverDB.Search(strtrim(msg):match("^%S+%s+(.+)$"))
 	elseif cmd == "map" then
 		ns.SafeCall("open map", ns.MapPanel.Open)
 	elseif cmd == "plans" then
@@ -198,6 +195,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
 			FarmPlannerDB = type(FarmPlannerDB) == "table" and FarmPlannerDB or {}
 			MergeDefaults(FarmPlannerDB, DEFAULTS)
 			ns.db = FarmPlannerDB
+			ns.SafeCall("move settings", ns.MigrateToForeverDB)
 		elseif arg1 == "Blizzard_Professions" then
 			ns.SafeCall("professions", ns.HookProfessions)
 		elseif arg1 == "Blizzard_WorldMap" and ns.db then
@@ -209,6 +207,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		ns.SafeCall("map panel", ns.MapPanel.Init)
 		ns.SafeCall("map overlay", ns.MapOverlay.Init)
 		ns.SafeCall("options", ns.Options.Init)
+		ns.SafeCall("foreverdb", ns.RegisterWithForeverDB)
 		ns.SafeCall("markers", ns.Markers.Init)
 		-- after the item and map data settle, fix routes built with older data
 		C_Timer.After(5, function() ns.SafeCall("check routes", ns.Plans.CheckRoutes) end)
