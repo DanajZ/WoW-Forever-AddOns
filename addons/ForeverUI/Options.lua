@@ -429,6 +429,37 @@ local function BuildDamageMeter(page, db)
 		get = function() return ddb.hiddenAlpha end, set = function(v) ddb.hiddenAlpha = v; Changed() end })
 end
 
+---------------------------------------------------------------------------
+-- Tab: World Map
+---------------------------------------------------------------------------
+local function BuildWorldMap(page, db)
+	local M = ns.MapNPCs
+	local mdb = db[M.key]
+	local function Changed() ns.SettingChanged(M) end
+	page:Section(M, "NPC icons",
+		"Shows town NPCs on zone and city maps, with the minimap tracking icons: vendors, trainers, auctioneers, "
+		.. "bankers, innkeepers, flight masters and more. NPCs hostile to your faction are left out. The button "
+		.. "next to the map's filter button picks what's shown, like the minimap's tracking button.")
+	page:Check("Show NPC icons on the world map", 0,
+		function() return mdb.enabled end, function(v) mdb.enabled = v; Changed() end)
+	page:Check("Show the NPC icon button on the world map", 0,
+		function() return mdb.button end, function(v) mdb.button = v; Changed() end)
+	page:Check("Show class trainers for every class (not just yours)", 0,
+		function() return mdb.allClasses end, function(v) mdb.allClasses = v; Changed() end)
+	page:Sliders({ label = "Icon size", min = 10, max = 32, step = 1, fmt = "%s: %d px",
+		get = function() return mdb.iconSize end, set = function(v) mdb.iconSize = v; Changed() end })
+
+	page:Section(M, "Shown on the map")
+	for _, role in ipairs(M.ROLES) do
+		local cb = page:Check(M.RoleName(role), 0,
+			function() return mdb.show[role.key] end, function(v) mdb.show[role.key] = v; Changed() end)
+		local icon = cb:CreateTexture(nil, "ARTWORK")
+		icon:SetSize(18, 18)
+		icon:SetPoint("LEFT", cb, "RIGHT", 180, 0)
+		icon:SetTexture(M.RoleIcon(role))
+	end
+end
+
 local TABS = {
 	{ key = "bags",        text = "Bags",         build = BuildBags },
 	{ key = "actionbars",  text = "Action Bars",  build = BuildActionBars },
@@ -436,6 +467,7 @@ local TABS = {
 	{ key = "nameplates",  text = "Nameplates",   build = BuildNameplates },
 	{ key = "chat",        text = "Chat",         build = BuildChat },
 	{ key = "damagemeter", text = "Damage Meter", build = BuildDamageMeter },
+	{ key = "worldmap",    text = "World Map",    build = BuildWorldMap },
 }
 
 ---------------------------------------------------------------------------

@@ -16,7 +16,8 @@ scripts/
   AddonBuild.ps1        shared helpers (file filter, version stamping); dot-sourced by the two above
 tools/
   dropdata/             Python pipeline: CMaNGOS, QuestieDB, Everloot and Forever game files (wago.tools) -> SQLite (git-ignored)
-                        -> addons/FarmPlanner/Data/Drops.lua, addons/ForeverDB_Data (records in TOC metadata), ForeverDB/Data/Rates.lua
+                        -> addons/FarmPlanner/Data/Drops.lua, addons/ForeverDB_Data (records in TOC metadata), ForeverDB/Data/Rates.lua,
+                        ForeverUI/Data/MapNPCs.lua (world map NPC icons)
 .github/workflows/
   lint.yml              luacheck on push/PR
 .luacheckrc             lint rules; per-addon allowed globals go here
