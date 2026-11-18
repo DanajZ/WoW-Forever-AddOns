@@ -411,12 +411,31 @@ local function BuildChat(page, db)
 		function() return cdb.hideSocial end, function(v) cdb.hideSocial = v; Changed() end)
 end
 
+---------------------------------------------------------------------------
+-- Tab: Damage Meter
+---------------------------------------------------------------------------
+local function BuildDamageMeter(page, db)
+	local M = ns.DamageMeter
+	local ddb = db[M.key]
+	local function Changed() ns.SettingChanged(M) end
+	page:Section(M, "Hide when collapsed",
+		"Hides Blizzard's damage meter while it's collapsed to its title bar (the arrow at its top right). "
+		.. "Move the mouse over its spot to see it again and expand it. Always shown in Edit Mode.")
+	page:Check("Hide the damage meter while it's collapsed", 0,
+		function() return ddb.hideCollapsed end, function(v) ddb.hideCollapsed = v; Changed() end)
+	page:Check("Show it anyway while I'm in combat", 24,
+		function() return ddb.showInCombat end, function(v) ddb.showInCombat = v; Changed() end)
+	page:Sliders({ label = "Opacity while hidden", min = 0, max = 90, step = 5, fmt = "%s: %d%%",
+		get = function() return ddb.hiddenAlpha end, set = function(v) ddb.hiddenAlpha = v; Changed() end })
+end
+
 local TABS = {
 	{ key = "bags",        text = "Bags",         build = BuildBags },
 	{ key = "actionbars",  text = "Action Bars",  build = BuildActionBars },
 	{ key = "playerframe", text = "Player Frame", build = BuildPlayerFrame },
 	{ key = "nameplates",  text = "Nameplates",   build = BuildNameplates },
 	{ key = "chat",        text = "Chat",         build = BuildChat },
+	{ key = "damagemeter", text = "Damage Meter", build = BuildDamageMeter },
 }
 
 ---------------------------------------------------------------------------
@@ -537,7 +556,7 @@ function ns.BuildOptions()
 	ns.panel = panel
 end
 
--- Opens the options, optionally on a tab ("bags", "actionbars", "playerframe", "nameplates", "chat").
+-- Opens the options, optionally on a tab ("bags", "actionbars", "playerframe", "nameplates", "chat", "damagemeter").
 function ns.OpenOptions(tabKey)
 	if tabKey and #pages > 0 then SelectTab(tabKey) end
 	if Settings and Settings.OpenToCategory and ns.category then
