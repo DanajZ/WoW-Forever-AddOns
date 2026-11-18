@@ -48,3 +48,10 @@ files["addons/FarmPlanner/"] = {
 		"SLASH_FARMPLANNER1", "SLASH_FARMPLANNER2",
 	},
 }
+
+files["addons/ForeverDB/"] = {
+	globals = {
+		"ForeverDB", "ForeverDBDB",
+		"SLASH_FOREVERDB1", "SLASH_FOREVERDB2",
+	},
+}
