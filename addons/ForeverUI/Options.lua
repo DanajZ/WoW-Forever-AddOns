@@ -384,11 +384,39 @@ local function BuildNameplates(page, db)
 	end }
 end
 
+---------------------------------------------------------------------------
+-- Tab: Chat
+---------------------------------------------------------------------------
+local function BuildChat(page, db)
+	local M = ns.Chat
+	local cdb = db[M.key]
+	local function Changed() ns.SettingChanged(M) end
+	page:Section(M, "Fade",
+		"Fades the chat windows (text, background, buttons, tabs and the chat box) while you're not using them. Moving the "
+		.. "mouse over the chat or opening the chat box brings them back right away.")
+	page:Check("Fade the chat window when it's not in use", 0,
+		function() return cdb.fade end, function(v) cdb.fade = v; Changed() end)
+	page:Check("Show it again when a new message arrives", 24,
+		function() return cdb.showOnMessage end, function(v) cdb.showOnMessage = v; Changed() end)
+	page:Sliders(
+		{ label = "Fade after", min = 1, max = 60, step = 1, fmt = "%s: %d sec",
+			get = function() return cdb.fadeDelay end, set = function(v) cdb.fadeDelay = v; Changed() end },
+		{ label = "Opacity when faded", min = 0, max = 90, step = 5, fmt = "%s: %d%%",
+			get = function() return cdb.fadeAlpha end, set = function(v) cdb.fadeAlpha = v; Changed() end })
+
+	page:Section(M, "Social button",
+		"The friends button above the chat's side buttons (shows how many friends are online). "
+		.. "The social window still opens with its keybinding (O by default).")
+	page:Check("Hide the social button", 0,
+		function() return cdb.hideSocial end, function(v) cdb.hideSocial = v; Changed() end)
+end
+
 local TABS = {
 	{ key = "bags",        text = "Bags",         build = BuildBags },
 	{ key = "actionbars",  text = "Action Bars",  build = BuildActionBars },
 	{ key = "playerframe", text = "Player Frame", build = BuildPlayerFrame },
 	{ key = "nameplates",  text = "Nameplates",   build = BuildNameplates },
+	{ key = "chat",        text = "Chat",         build = BuildChat },
 }
 
 ---------------------------------------------------------------------------
@@ -509,7 +537,7 @@ function ns.BuildOptions()
 	ns.panel = panel
 end
 
--- Opens the options, optionally on a tab ("bags", "actionbars", "playerframe", "nameplates").
+-- Opens the options, optionally on a tab ("bags", "actionbars", "playerframe", "nameplates", "chat").
 function ns.OpenOptions(tabKey)
 	if tabKey and #pages > 0 then SelectTab(tabKey) end
 	if Settings and Settings.OpenToCategory and ns.category then
