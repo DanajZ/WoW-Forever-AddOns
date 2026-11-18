@@ -111,11 +111,11 @@ Deploying into the game folder is outside the repo, so it's the user's call. Run
 
 - Run `luacheck .` from the repo root (installed at `C:\Users\Danaj\bin\luacheck.exe`; CI runs it too). It must report 0 warnings / 0 errors.
 - Check that new intentional globals are listed in `.luacheckrc` and new files are listed in the TOC in load order.
-- Add a line to the addon's `CHANGELOG.md` under `## Unreleased`.
+- Add a line at the top of the addon's `CHANGELOG.md` list (newest first) describing the change. There is no `## Unreleased` section: everything pushed counts as released.
 
 ## Versioning and zips
 
-- To mark a version, rename `## Unreleased` in the addon's `CHANGELOG.md` to the version, then `git tag <Name>/v<x.y.z>`.
+- To mark a version, `git tag <Name>/v<x.y.z>`.
 - `powershell -ExecutionPolicy Bypass -File scripts\Package-Addon.ps1 -Name <Name>` writes `dist/<Name>-<version>.zip` (layout `<Name>/...`, the version taken from the latest `<Name>/v*` tag). Use it to share an addon or install it by hand on another machine.
 
 Never commit or tag on the user's behalf unless they ask.
