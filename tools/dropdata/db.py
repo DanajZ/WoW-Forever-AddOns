@@ -118,6 +118,91 @@ CREATE TABLE IF NOT EXISTS skill (
 	name TEXT
 );
 
+-- ---------------------------------------------------------------------------
+-- ForeverDB world data (classic.py, world.py, questie.py). Wide rows are kept as JSON:
+-- the exporter reads them whole, and nothing queries inside them.
+-- ---------------------------------------------------------------------------
+
+-- CMaNGOS: extra creature_template columns, one row per creature
+CREATE TABLE IF NOT EXISTS classic_creature_ext (
+	id   INTEGER PRIMARY KEY,
+	data TEXT NOT NULL   -- {type, family, faction, npcFlags, hmin, hmax, goldMin, goldMax, vendorTemplate, trainerTemplate}
+);
+
+-- CMaNGOS spawn points. kind: c creature | o object; map is the world map id, x/y world coordinates
+CREATE TABLE IF NOT EXISTS classic_spawn (
+	kind TEXT    NOT NULL,
+	id   INTEGER NOT NULL,
+	map  INTEGER NOT NULL,
+	x    REAL    NOT NULL,
+	y    REAL    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS classic_spawn_id ON classic_spawn (kind, id);
+
+-- CMaNGOS: gameobject lock ids (chests, herbs, ore: data0 of type 3), one row per object with one
+CREATE TABLE IF NOT EXISTS classic_object_lock (
+	id   INTEGER PRIMARY KEY,
+	lock INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS classic_quest (
+	id   INTEGER PRIMARY KEY,
+	data TEXT NOT NULL   -- quest_template fields used by the exporter, see classic.QUEST_FIELDS
+);
+
+-- role: start | end. kind: c creature | o object | i item (item starts a quest)
+CREATE TABLE IF NOT EXISTS classic_quest_relation (
+	kind     TEXT    NOT NULL,
+	source   INTEGER NOT NULL,
+	quest    INTEGER NOT NULL,
+	role     TEXT    NOT NULL,
+	PRIMARY KEY (kind, source, quest, role)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS classic_vendor (
+	npc       INTEGER NOT NULL,
+	item      INTEGER NOT NULL,
+	max_count INTEGER NOT NULL,
+	PRIMARY KEY (npc, item)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS classic_vendor_item ON classic_vendor (item);
+
+-- spell: the spell learned (teaching spells resolved through spell_template)
+CREATE TABLE IF NOT EXISTS classic_trainer (
+	npc         INTEGER NOT NULL,
+	spell       INTEGER NOT NULL,
+	cost        INTEGER NOT NULL,
+	req_skill   INTEGER NOT NULL,
+	req_value   INTEGER NOT NULL,
+	req_level   INTEGER NOT NULL,
+	PRIMARY KEY (npc, spell)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS classic_trainer_spell ON classic_trainer (spell);
+
+CREATE TABLE IF NOT EXISTS classic_kill_rep (
+	npc          INTEGER NOT NULL,
+	faction      INTEGER NOT NULL,
+	value        INTEGER NOT NULL,
+	max_standing INTEGER NOT NULL,
+	PRIMARY KEY (npc, faction)
+) WITHOUT ROWID;
+
+-- Forever game files (world.py): one JSON row per entry of each DB2 table it reads
+CREATE TABLE IF NOT EXISTS wow_table (
+	tbl  TEXT    NOT NULL,
+	id   INTEGER NOT NULL,
+	data TEXT    NOT NULL,
+	PRIMARY KEY (tbl, id)
+) WITHOUT ROWID;
+
+-- QuestieDB (Forever build), decoded from its TOC: entity Npc | Object | Item | Quest, data = {fieldName: value}
+CREATE TABLE IF NOT EXISTS questie (
+	entity TEXT    NOT NULL,
+	id     INTEGER NOT NULL,
+	data   TEXT    NOT NULL,
+	PRIMARY KEY (entity, id)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS run_log (
 	id       INTEGER PRIMARY KEY,
 	source   TEXT,
