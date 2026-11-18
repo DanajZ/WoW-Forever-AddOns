@@ -26,10 +26,14 @@ local POI_NORMAL = { 0.875, 1, 0.375, 0.5 }      -- dark disc (QuestUtils ApplyS
 local POI_SELECTED = { 0.500, 0.625, 0.375, 0.5 } -- yellow disc
 local POI_HIGHLIGHT = { 0.625, 0.750, 0.875, 1 }
 
+-- Not a map data provider (one added from addon code makes Blizzard's map code run ours on every
+-- refresh, and its waypoint pin then can't be shift-clicked to copy /way): "provider" only hands out
+-- the world map, and the map is watched with hooksecurefunc / HookScript, which never taint it.
 local provider
 local layer                 -- a frame above the map tiles for lines and areas
 local lines, markers, cells = {}, {}, {}
 local usedLines, usedMarkers, usedCells = 0, 0, 0
+local areasHidden           -- the route's farm areas hidden for now (Clear map marks), until shown again
 local preview               -- { area, uiMap, points, label }: one mob's or zone's spawns, from the planner or database
 
 ---------------------------------------------------------------------------
@@ -114,7 +118,7 @@ end
 -- squares that touch without overlapping (an even fill), the outer squares drawn
 -- stronger as the edge
 ---------------------------------------------------------------------------
-local function AddCell(x, y, size, alpha)
+local function AddCell(x, y, width, height, alpha)
 	usedCells = usedCells + 1
 	local c = cells[usedCells]
 	if not c then
@@ -128,7 +132,7 @@ local function AddCell(x, y, size, alpha)
 		cells[usedCells] = c
 	end
 	c:SetAlpha(alpha)
-	c:SetSize(size, size)
+	c:SetSize(width, height)
 	c:ClearAllPoints()
 	c:SetPoint("TOPLEFT", Canvas(), "TOPLEFT", x, -y)
 	c:Show()
@@ -161,10 +165,40 @@ local function DrawArea(points, strength)
 			end
 		end
 	end
+	-- Drawn as bars, not one texture per cell (thousands of textures made the map lag): each row's
+	-- run of cells is one fill bar, and each run of edge cells one overlay bar on top of it. The
+	-- overlay's alpha makes fill + overlay come out at the edge alpha.
+	local rows = {}
 	for key in pairs(filled) do
 		local ix, iy = math.floor(key / 10000) - 1000, key % 10000 - 1000
-		local edge = not (filled[Key(ix - 1, iy)] and filled[Key(ix + 1, iy)] and filled[Key(ix, iy - 1)] and filled[Key(ix, iy + 1)])
-		AddCell(ix * cell, iy * cell, cell, (edge and AREA_EDGE_ALPHA or AREA_FILL_ALPHA) * strength)
+		rows[iy] = rows[iy] or {}
+		tinsert(rows[iy], ix)
+	end
+	local fill = AREA_FILL_ALPHA * strength
+	local edgeAlpha = AREA_EDGE_ALPHA * strength
+	local overlay = 1 - (1 - edgeAlpha) / (1 - fill)
+	local function Runs(list, iy, alpha)
+		local start, prev
+		for _, ix in ipairs(list) do
+			if start and ix ~= prev + 1 then
+				AddCell(start * cell, iy * cell, (prev - start + 1) * cell, cell, alpha)
+				start = nil
+			end
+			start = start or ix
+			prev = ix
+		end
+		if start then AddCell(start * cell, iy * cell, (prev - start + 1) * cell, cell, alpha) end
+	end
+	for iy, list in pairs(rows) do
+		table.sort(list)
+		Runs(list, iy, fill)
+		local edges = {}
+		for _, ix in ipairs(list) do
+			if not (filled[Key(ix - 1, iy)] and filled[Key(ix + 1, iy)] and filled[Key(ix, iy - 1)] and filled[Key(ix, iy + 1)]) then
+				edges[#edges + 1] = ix
+			end
+		end
+		Runs(edges, iy, overlay)
 	end
 end
 
@@ -243,11 +277,23 @@ end
 ---------------------------------------------------------------------------
 -- Drawing
 ---------------------------------------------------------------------------
-function MO.Clear()
+local areaKey -- what the drawn farm areas show; they're redrawn only when this changes
+
+local function ClearAreas()
+	for i = 1, #cells do cells[i]:Hide() end
+	usedCells = 0
+	areaKey = nil
+end
+
+local function ClearRoute()
 	for i = 1, #lines do lines[i]:Hide() end
 	for i = 1, #markers do markers[i]:Hide() end
-	for i = 1, #cells do cells[i]:Hide() end
-	usedLines, usedMarkers, usedCells = 0, 0, 0
+	usedLines, usedMarkers = 0, 0
+end
+
+function MO.Clear()
+	ClearRoute()
+	ClearAreas()
 end
 
 local function ProjectPoints(mapID, uiMap, points, out)
@@ -260,30 +306,46 @@ end
 
 function MO.Draw()
 	if not provider then return end
-	MO.Clear()
+	ClearRoute()
 	-- each option hides only its own part: farm areas, and the route (line + numbered steps)
 	local mapID = provider:GetMap():GetMapID()
-	if not mapID then return end
-
-	-- a farm area asked for from the planner or the database
-	if preview then DrawArea(ProjectPoints(mapID, preview.uiMap, preview.points, {})) end
+	if not mapID then
+		ClearAreas()
+		return
+	end
 
 	local plan = ns.MapPanel.Selected()
-	if not (plan and plan.route and #plan.route > 0) then return end
-	local state = PL.State(plan)
+	local state = plan and plan.route and #plan.route > 0 and PL.State(plan)
 	local selected = ns.MapPanel.SelectedStep()
-	if not (selected and state.steps[selected]) then selected = state.current end
+	if state and not (selected and state.steps[selected]) then selected = state.current end
+	local showAreas = state and ns.db.showFarmAreas and not areasHidden
 
-	-- every farm step's area; the selected one strongest
-	if ns.db.showFarmAreas then
-		for _, step in ipairs(state.steps) do
-			if step.stop.kind == "farm" and (not step.done or step.index == selected) then
-				local pts = {}
-				for _, mob in ipairs(step.mobs) do ProjectPoints(mapID, PL.StopMap(step.stop), mob.points, pts) end
-				DrawArea(pts, step.index == selected and 1 or 0.6)
+	-- the farm areas are costly to build (every spawn projected, then rasterized), and zooming
+	-- doesn't change them (they're canvas children): rebuild only when what they show changes
+	local keyParts = { mapID, math.floor(Canvas():GetWidth()), tostring(preview), tostring(showAreas) }
+	if showAreas then
+		keyParts[#keyParts + 1] = plan.id
+		keyParts[#keyParts + 1] = selected
+		for _, step in ipairs(state.steps) do keyParts[#keyParts + 1] = step.done and 1 or 0 end
+	end
+	local key = table.concat(keyParts, ":")
+	if key ~= areaKey then
+		ClearAreas()
+		areaKey = key
+		-- a farm area asked for from the planner
+		if preview then DrawArea(ProjectPoints(mapID, preview.uiMap, preview.points, {})) end
+		-- every farm step's area; the selected one strongest
+		if showAreas then
+			for _, step in ipairs(state.steps) do
+				if step.stop.kind == "farm" and (not step.done or step.index == selected) then
+					local pts = {}
+					for _, mob in ipairs(step.mobs) do ProjectPoints(mapID, PL.StopMap(step.stop), mob.points, pts) end
+					DrawArea(pts, step.index == selected and 1 or 0.6)
+				end
 			end
 		end
 	end
+	if not state then return end
 
 	-- the route: from you through every step not done yet
 	if not ns.db.showRouteOnMap then return end
@@ -396,10 +458,17 @@ local function RebuildMinimapPoints()
 	MO.UpdateMinimap()
 end
 
+-- Opening, switching or zooming the map fires several hooks in one frame: draw once, next frame
+local redrawPending
 local function RedrawMap()
-	if provider and provider:GetMap() and provider:GetMap():IsShown() then
-		ns.SafeCall("map overlay", MO.Draw)
-	end
+	if redrawPending then return end
+	redrawPending = true
+	C_Timer.After(0, function()
+		redrawPending = false
+		if provider and provider:GetMap() and provider:GetMap():IsShown() then
+			ns.SafeCall("map overlay", MO.Draw)
+		end
+	end)
 end
 
 -- The plan or what you carry changed: the minimap's spawns and the world map
@@ -441,38 +510,55 @@ function MO.DebugReport()
 	return out
 end
 
--- Shows one mob's or zone's farm area: opens the map on the zone and draws it
+-- Shows one mob's or zone's farm area on the map (the next time it shows that zone; the map is
+-- never opened or switched from here: that makes its zoom state addon-tainted)
 function MO.Preview(area, points, label)
 	preview = { area = area, uiMap = S.UiMap(area), points = points, label = label }
-	if not WorldMapFrame:IsShown() then
-		if OpenWorldMap then OpenWorldMap(preview.uiMap) else ToggleWorldMap() end
-	elseif preview.uiMap then
-		WorldMapFrame:SetMapID(preview.uiMap)
-	end
 	MO.Refresh()
+	if ns.MapPanel then ns.MapPanel.Refresh() end
 end
 
 function MO.ClearPreview()
 	preview = nil
 	MO.Refresh()
+	if ns.MapPanel then ns.MapPanel.Refresh() end
+end
+
+-- The selected plan's farm areas: hidden for now by Clear map marks (the option stays as it is)
+function MO.SetAreasHidden(hidden)
+	areasHidden = hidden and true or nil
+	MO.Refresh()
+end
+
+-- "Plan title" when the route's farm areas are drawn, false when hidden for now, nil when none
+function MO.AreasInfo()
+	local plan = ns.MapPanel and ns.MapPanel.Selected()
+	if not (ns.db.showFarmAreas and plan and plan.route and #plan.route > 0) then return nil end
+	if areasHidden then return false end
+	return plan.title
+end
+
+-- "Silk Cloth camp, Hillsbrad Foothills" for the farm area shown from the planner, or nil
+function MO.PreviewInfo()
+	if not preview then return nil end
+	local zone = preview.area and S.ZoneName(preview.area)
+	if preview.label and zone and preview.label ~= zone then return preview.label .. ", " .. zone end
+	return preview.label or zone
 end
 
 function MO.Init()
 	if provider then return end
 	local map = rawget(_G, "WorldMapFrame")
-	local baseMixin = rawget(_G, "MapCanvasDataProviderMixin")
-	if not (map and map.AddDataProvider and baseMixin) then
+	if not (map and map.GetCanvas and map.OnMapChanged) then
 		ns.Log("world map canvas not found; no route overlay")
 		return
 	end
-	provider = CreateFromMixins(baseMixin)
-	-- the map moving or zooming only redraws it
-	function provider:RefreshAllData() RedrawMap() end
-	function provider:RemoveAllData() MO.Clear() end
-	function provider:OnMapChanged() RedrawMap() end
-	function provider:OnCanvasScaleChanged() RedrawMap() end
-	function provider:OnCanvasSizeChanged() RedrawMap() end
-	map:AddDataProvider(provider)
+	provider = { GetMap = function() return map end }
+	-- the map opening, moving or zooming only redraws it
+	hooksecurefunc(map, "OnMapChanged", RedrawMap)
+	if map.OnCanvasScaleChanged then hooksecurefunc(map, "OnCanvasScaleChanged", RedrawMap) end
+	if map.OnCanvasSizeChanged then hooksecurefunc(map, "OnCanvasSizeChanged", RedrawMap) end
+	map:HookScript("OnShow", RedrawMap)
 
 	-- steps finish as you loot: the minimap drops their spawns even with the map closed
 	local events = CreateFrame("Frame")

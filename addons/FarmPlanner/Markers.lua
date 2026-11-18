@@ -3,8 +3,8 @@ local _, ns = ...
 -- Mobs in the world:
 --   * a marker on the nameplate of mobs that drop something a tracked plan still needs
 --     (the item's icon, left of the health bar; ForeverUI's quest mob icons use the space above)
---   * tooltip lines: what it drops for your plans, and optionally its best drops
---   * "Show Drops" in the target and focus portrait menus, opening the database
+--   * tooltip lines: what it drops for your plans
+-- (A mob's best drops in its tooltip and "Show in ForeverDB" in portrait menus are ForeverDB's.)
 -- Nameplates are restricted on Forever: anchoring to them works, measuring them doesn't,
 -- so nothing here measures a plate, and plate access is wrapped in pcall.
 local M = {}
@@ -13,8 +13,6 @@ local S, PL, DB = ns.Sources, ns.Plans, ns.DB
 
 local BADGE_GAP = 8    -- room between the health bar and the marker (Blizzard's level badge uses 5)
 local BADGE_INSET = 4  -- bevel left showing on each side of the (square) item icon
-local TOP_DROPS = 3          -- best drops listed in a mob's tooltip
-local TOP_DROP_MIN = 0.05    -- ... when at least this likely
 
 local needed = {}            -- [npcID] = { { itemID, rate, short } } for tracked plans
 local markers = {}           -- [plate] = marker frame
@@ -141,30 +139,6 @@ local function OnUnitTooltip(tooltip)
 				DB.ItemName(n.itemID), Pct(n.rate), n.short, n.skin and "  (skinning)" or ""), NORMAL_FONT_COLOR)
 		end
 	end
-	if ns.db.dropTooltips then
-		local npc = DB.Npc(id)
-		local parts = {}
-		for _, d in ipairs(npc and npc.drops or {}) do
-			if #parts >= TOP_DROPS or d.chance < TOP_DROP_MIN then break end
-			if d.kind == "k" and not d.quest then
-				parts[#parts + 1] = DB.ItemName(d.itemID) .. " " .. Pct(d.chance)
-			end
-		end
-		if #parts > 0 then GameTooltip_AddColoredLine(tooltip, "Drops: " .. table.concat(parts, ", "), GRAY_FONT_COLOR, true) end
-	end
-end
-
----------------------------------------------------------------------------
--- Target and focus portrait menus
----------------------------------------------------------------------------
-local function AddShowDrops(_, root, contextData)
-	if not ns.db.targetMenu then return end
-	local unit = contextData and contextData.unit or "target"
-	local id = DB.UnitNpcID(unit)
-	if not id then return end
-	root:CreateDivider()
-	root:CreateTitle("FarmPlanner")
-	root:CreateButton("Show Drops", function() ns.Browser.OpenNpc(id) end)
 end
 
 ---------------------------------------------------------------------------
@@ -178,13 +152,6 @@ function M.Init()
 	else
 		GameTooltip:HookScript("OnTooltipSetUnit", function(tooltip) ns.SafeCall("tooltip", OnUnitTooltip, tooltip) end)
 	end
-	if Menu and Menu.ModifyMenu then
-		Menu.ModifyMenu("MENU_UNIT_TARGET", AddShowDrops)
-		Menu.ModifyMenu("MENU_UNIT_FOCUS", AddShowDrops)
-	else
-		ns.Log("Menu.ModifyMenu missing: no Show Drops in the target menu")
-	end
-
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 	f:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
