@@ -30,6 +30,7 @@ DEFAULT_CACHE = os.path.join(HERE, "cache")
 DEFAULT_OUT = os.path.join(REPO, "addons", "FarmPlanner", "Data", "Drops.lua")
 FOREVERDB_DATA = os.path.join(REPO, "addons", "ForeverDB_Data")
 FOREVERDB_RATES = os.path.join(REPO, "addons", "ForeverDB", "Data", "Rates.lua")
+FOREVERUI_MAPNPCS = os.path.join(REPO, "addons", "ForeverUI", "Data", "MapNPCs.lua")
 
 
 def Stamp():
@@ -41,7 +42,7 @@ def Build(conn, args, worldChanged=True):
 	if args.target in ("farmplanner", "all"):
 		export.Build(conn, args.out, scope=args.scope, minChance=args.min_chance / 100, maxSources=args.max_sources)
 	if args.target in ("foreverdb", "all"):
-		foreverdb.Build(conn, FOREVERDB_DATA, FOREVERDB_RATES, ratesOnly=not worldChanged)
+		foreverdb.Build(conn, FOREVERDB_DATA, FOREVERDB_RATES, ratesOnly=not worldChanged, mapNpcsPath=FOREVERUI_MAPNPCS)
 
 
 def Update(conn, args, doClassic=True, doEverloot=True):
