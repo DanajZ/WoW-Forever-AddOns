@@ -1,6 +1,7 @@
 # dropdata
 
-Builds the drop-rate data file for the FarmPlanner addon (`addons/FarmPlanner/Data/Drops.lua`).
+Builds the data for FarmPlanner (`addons/FarmPlanner/Data/Drops.lua`: reagent sources and recipes; its mob & drop database is ForeverDB now) and ForeverDB
+(`addons/ForeverDB_Data/ForeverDB_Data.toc`, `addons/ForeverDB/Data/Rates.lua`).
 Python 3.10+, standard library only. Data is kept in a local SQLite file (`drops.sqlite`, git-ignored).
 
 ## Sources
@@ -10,6 +11,12 @@ Python 3.10+, standard library only. Data is kept in a local SQLite file (`drops
 | [CMaNGOS classic-db](https://github.com/cmangos/classic-db) | Classic loot tables, resolved to the chance an item is in one loot window, for kills, skinning, pickpocketing, objects (chests, herbs, ore), containers and fishing. Also NPC/object names, levels and spawn counts. GPL-3.0. | daily | GitHub ETag on the `Full_DB/` listing (an unchanged listing is a free 304), then the dump's git sha. The 13 MB dump is only downloaded when it changed. |
 | [wago.tools](https://wago.tools) DB2 exports of the newest `wowf` build: `SpellReagents`, `SpellEffect`, `SkillLineAbility`, `SkillLine`, `ItemEffect`, `ItemXItemEffect` | Forever's own recipes (4 Silk Cloth -> Bolt of Silk Cloth) and right-click item conversions (Greater <-> Lesser essences). Blizzard's game data. | daily | Newest build on `/api/builds`; the six CSVs are only downloaded for a new build. |
 | [Everloot](https://everloot.app/docs/api) `/api/rollups/drops` | Drop rates observed on WoW Forever by players, with loot-window and player counts. CC BY-SA 4.0: keep the credit line wherever the data is shown. | every 30 min (the snapshot is rebuilt about every 10 min) | `dataAsOf`. Changed rates are upserted and every change is kept in `everloot_history`. |
+
+| [QuestieDB](https://github.com/Questie/QuestieDB) Forever build, read from the installed addon in `$WOW_ADDONS/QuestieDB` (read-only) | Forever-only NPCs, objects, items and quests, corrected quest givers/enders, curated spawn points. GPL-3.0. | with the daily check | `X-BUILD-COMMIT` plus the TOC's size and time. Skipped when QuestieDB isn't installed. |
+
+For ForeverDB the CMaNGOS import also keeps quests (text, objectives, rewards), quest givers/enders, vendors, trainers
+(teaching spells resolved to the spell learned), spawn coordinates, kill reputation and disenchanting; the game files
+add items, spells, zones/maps, factions and races (`world.py`).
 
 Wowhead is not used: it blocks scripted access and its robots.txt disallows crawlers.
 
@@ -22,7 +29,13 @@ python tools\dropdata\dropdata.py update     # pull what changed; rebuild the Lu
 python tools\dropdata\dropdata.py watch      # repeat on a schedule until Ctrl+C
 python tools\dropdata\dropdata.py status     # counts, data dates, last runs
 python tools\dropdata\dropdata.py build --scope all   # export every item, not just reagents
+python tools\dropdata\dropdata.py build --target foreverdb   # only ForeverDB's files
+python tools\dropdata\dropdata.py verify    # decode ForeverDB records back and check them
 ```
+
+ForeverDB's TOC is rebuilt only when CMaNGOS, the game files or QuestieDB changed (or with `--force`); an
+Everloot-only change rewrites just `Rates.lua`. Output is deterministic, so an unchanged rebuild leaves git clean.
+The format (base64 + zlib + CBOR records in TOC metadata) is documented at the top of `foreverdb.py` and `metastore.py`.
 
 Options: `--force` (skip change detection), `--min-chance 0.2` (percent), `--max-sources 100`,
 `--interval 1800` / `--classic-interval 86400` (watch), `--db`, `--cache`, `--out`.
@@ -39,6 +52,10 @@ After a rebuild, deploy the addon and `/reload` in game.
 - `classic.py`: CMaNGOS dump parser and loot resolver
 - `everloot.py`: Everloot puller and name linking
 - `gamefiles.py`: recipes and item conversions from Forever's game tables
-- `export.py`: Lua writer (the packed format is documented at the top)
+- `export.py`: FarmPlanner's Lua writer (the packed format is documented at the top)
+- `foreverdb.py`: ForeverDB exporter (record and index formats documented at the top)
+- `metastore.py`, `cbor.py`: TOC metadata store writer/reader, CBOR codec
+- `world.py`: Forever game tables for ForeverDB (items, spells, zones, factions)
+- `questie.py`: QuestieDB Forever decoder
 - `db.py`: schema and run log
 - `net.py`: HTTP with retries, Retry-After and 304 handling
