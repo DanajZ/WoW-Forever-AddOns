@@ -187,7 +187,8 @@
         "SettingsPanel",
         "QuickJoinToastButton",
         "GeneralDockManager",
-        "ChatConfigFrame"
+        "ChatConfigFrame",
+        "DamageMeter"
     ],
     "Lua.type.weakUnionCheck": true
 }
