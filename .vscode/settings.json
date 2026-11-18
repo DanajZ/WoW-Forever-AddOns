@@ -184,7 +184,10 @@
         "CreateDataProvider",
         "PanelTemplates_SetTab",
         "SETTINGS",
-        "SettingsPanel"
+        "SettingsPanel",
+        "QuickJoinToastButton",
+        "GeneralDockManager",
+        "ChatConfigFrame"
     ],
     "Lua.type.weakUnionCheck": true
 }
