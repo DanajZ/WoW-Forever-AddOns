@@ -15,7 +15,8 @@ scripts/
   Package-Addon.ps1     build dist/<Name>-<version>.zip for sharing by hand
   AddonBuild.ps1        shared helpers (file filter, version stamping); dot-sourced by the two above
 tools/
-  dropdata/             Python pipeline: CMaNGOS + Everloot drop rates, Forever recipes (wago.tools) -> SQLite (git-ignored) -> addons/FarmPlanner/Data/Drops.lua
+  dropdata/             Python pipeline: CMaNGOS, QuestieDB, Everloot and Forever game files (wago.tools) -> SQLite (git-ignored)
+                        -> addons/FarmPlanner/Data/Drops.lua, addons/ForeverDB_Data (records in TOC metadata), ForeverDB/Data/Rates.lua
 .github/workflows/
   lint.yml              luacheck on push/PR
 .luacheckrc             lint rules; per-addon allowed globals go here
@@ -43,6 +44,25 @@ It's read-only reference material outside the repo. Never edit or copy it into t
 - Nameplates are **restricted**: anchoring to them works, but measuring them (`GetTop`, `GetHeight`) errors. Wrap any such access in `pcall`.
 - Lua is 5.1 (WoW flavor): no `goto`, no integer division `//`, no `utf8` library. Use `bit`, `strsplit`, `wipe`, `tinsert`, etc.
 - Don't guess about API availability on this client. Feature-detect (`if C_Foo and C_Foo.Bar then`), and when unsure say so and ask the user to check in-game with `/dump C_Foo` rather than assuming.
+- **Secret values:** the client hides some unit data from addons (`UnitGUID`, `UnitCreatureID` and others are documented `SecretWhenUnitIdentityRestricted`, e.g. on some nameplates). Splitting, comparing or concatenating a secret value is blocked and logged as taint. Check `canaccessvalue(v)` (a global) before touching such a value; `ForeverDB.UnitNpcID` shows the pattern.
+
+## Taint and the world map (learned the hard way)
+
+An addon that touches Blizzard's world map the wrong way gets blamed for actions Blizzard's own code later tries. The symptom: shift-clicking the waypoint pin (the diamond) shows "<Addon> has been blocked from an action only available to the Blizzard UI", because that click copies `/way` with the protected `CopyToClipboard()`. Both ForeverDB and FarmPlanner hit this in Nov 2026. Four guesses were wrong before the taint log settled it, so read the log first next time.
+
+What taints the map, and what to do instead:
+
+- **Opening or switching the map from addon code** (`OpenWorldMap`, `ToggleWorldMap`, `WorldMapFrame:SetMapID`, `OpenMapToUserWaypoint`, even right after a click on the addon's own button). Blizzard then sets the map's zoom/scroll state inside the addon's call, so that state is addon-tainted. Any waypoint placed on that map afterwards, even by the player's own ctrl-click, has its position computed from it, and copying it is blocked. Reopening the map with M does not clear this. **Never open or switch the world map from addon code.** Mark things on the map and tell the player which zone to open (ForeverDB "Mark on Map", FarmPlanner `/farm map`).
+- **Registering a data provider** (`WorldMapFrame:AddDataProvider`). Blizzard's map code then calls the addon on every refresh. **Don't add data providers.** Draw on a frame parented to `WorldMapFrame:GetCanvas()` and redraw from `hooksecurefunc(WorldMapFrame, "OnMapChanged" / "OnCanvasScaleChanged" / "OnCanvasSizeChanged", ...)` plus `WorldMapFrame:HookScript("OnShow"/"OnHide", ...)`. Hooks never taint Blizzard's code (`ForeverDB/UI/Map.lua`, `FarmPlanner/MapOverlay.lua`).
+- **Placing a waypoint from addon code** (`C_Map.SetUserWaypoint` + `C_SuperTrack.SetSuperTrackedUserWaypoint`) turned out to be **fine** once the two points above were fixed: the user confirmed shift-click copying works on waypoints the addons place.
+- Related: acquiring a map pin calls the protected `SetPassThroughButtons`, so anything that makes Blizzard draw pins inside an addon's call can be blocked.
+
+How to diagnose taint (don't guess):
+
+1. Ask the user to run `/console taintLog 1`, `/reload`, reproduce, then `/reload` again so the log is flushed.
+2. Read `$env:WOW_ADDONS\..\..\Logs\taint.log` yourself (it sits in `_forever_\Logs`). "Execution tainted by <Addon> while reading field <x>" names the tainted table field and the Blizzard line that read it. "An action was blocked because of taint from <Addon> - <Function>()" names the protected call. Check the file's timestamp against the test: if logging was off, the file is stale.
+3. Then look up the Blizzard code at that line in the exported UI source to see where the field was written.
+4. Ask the user to turn it off afterwards (`/console taintLog 0`).
 
 ## Addon code conventions
 
