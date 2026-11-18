@@ -15,11 +15,14 @@ import os
 
 import db
 import net
+import world
 
 BUILDS_URL = "https://wago.tools/api/builds"
 CSV_URL = "https://wago.tools/db2/{table}/csv?build={build}"
 PRODUCT = "wowf"
-TABLES = ("SpellReagents", "SpellEffect", "SkillLineAbility", "SkillLine", "ItemEffect", "ItemXItemEffect")
+RECIPE_TABLES = ("SpellReagents", "SpellEffect", "SkillLineAbility", "SkillLine", "ItemEffect", "ItemXItemEffect")
+# plus world.TABLES, read by world.py for ForeverDB: items, spells, maps, zones, factions, creature types
+TABLES = RECIPE_TABLES + tuple(t for t in world.TABLES if t not in RECIPE_TABLES)
 EFFECT_CREATE_ITEM = 24
 TRIGGER_ON_USE = 0
 CHARGES_CONSUMED = -1  # the item is used up
@@ -38,7 +41,7 @@ def _Int(value):
 
 
 def Import(conn, folder, build):
-	t = {name: _Rows(os.path.join(folder, name + ".csv")) for name in TABLES}
+	t = {name: _Rows(os.path.join(folder, name + ".csv")) for name in RECIPE_TABLES}
 
 	creates = {}  # spell -> (item, count), lowest effect index wins
 	for r in t["SpellEffect"]:
@@ -94,6 +97,7 @@ def Import(conn, folder, build):
 		conn.executemany("INSERT OR REPLACE INTO skill VALUES (?,?)", skills)
 		db.SetMeta(conn, "gamefiles.build", build)
 		db.SetMeta(conn, "gamefiles.imported", db.Now())
+	world.Import(conn, folder)
 	crafts = sum(1 for r in recipes if r[4] == "craft")
 	print(f"  imported {crafts:,} profession recipes and {len(recipes) - crafts:,} item conversions (build {build})")
 	return len(recipes)
@@ -107,13 +111,15 @@ def Update(conn, cacheDir, force=False):
 		if not forever:
 			raise RuntimeError(f"wago.tools lists no '{PRODUCT}' builds")
 		build = max(forever, key=lambda b: b["created_at"])["version"]
-		haveData = conn.execute("SELECT 1 FROM recipe LIMIT 1").fetchone() is not None
-		if build == db.GetMeta(conn, "gamefiles.build") and haveData and not force:
+		haveData = (conn.execute("SELECT 1 FROM recipe LIMIT 1").fetchone() is not None
+			and conn.execute("SELECT 1 FROM wow_table LIMIT 1").fetchone() is not None)
+		folder = os.path.join(cacheDir, "gamefiles", build)
+		missing = [t for t in TABLES if not os.path.exists(os.path.join(folder, t + ".csv"))]
+		if build == db.GetMeta(conn, "gamefiles.build") and haveData and not missing and not force:
 			log.status, log.note = "unchanged", f"build {build}"
 			print(f"gamefiles: unchanged (build {build})")
 			return False
 
-		folder = os.path.join(cacheDir, "gamefiles", build)
 		os.makedirs(folder, exist_ok=True)
 		for table in TABLES:
 			path = os.path.join(folder, table + ".csv")

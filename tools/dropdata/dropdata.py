@@ -3,7 +3,8 @@
   python tools/dropdata/dropdata.py update        pull what changed, rebuild the Lua file if needed
   python tools/dropdata/dropdata.py watch         keep doing that on a schedule (Ctrl+C to stop)
   python tools/dropdata/dropdata.py status        what's in the database and when it was pulled
-  python tools/dropdata/dropdata.py classic|gamefiles|everloot|build   run one step on its own
+  python tools/dropdata/dropdata.py classic|gamefiles|questie|everloot|build   run one step on its own
+  python tools/dropdata/dropdata.py verify        decode ForeverDB records back and compare them to the database
 
 See tools/dropdata/README.md.
 """
@@ -18,31 +19,48 @@ import classic
 import db
 import everloot
 import export
+import foreverdb
 import gamefiles
+import questie
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_DB = os.path.join(HERE, "drops.sqlite")
 DEFAULT_CACHE = os.path.join(HERE, "cache")
 DEFAULT_OUT = os.path.join(REPO, "addons", "FarmPlanner", "Data", "Drops.lua")
+FOREVERDB_DATA = os.path.join(REPO, "addons", "ForeverDB_Data")
+FOREVERDB_RATES = os.path.join(REPO, "addons", "ForeverDB", "Data", "Rates.lua")
 
 
 def Stamp():
 	return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def Build(conn, args, worldChanged=True):
+	"""worldChanged False: only Everloot changed, so ForeverDB's big TOC stays as it is."""
+	if args.target in ("farmplanner", "all"):
+		export.Build(conn, args.out, scope=args.scope, minChance=args.min_chance / 100, maxSources=args.max_sources)
+	if args.target in ("foreverdb", "all"):
+		foreverdb.Build(conn, FOREVERDB_DATA, FOREVERDB_RATES, ratesOnly=not worldChanged)
+
+
 def Update(conn, args, doClassic=True, doEverloot=True):
 	"""One refresh. Each source is isolated: a failing one doesn't stop the other."""
-	changed = False
+	changed = worldChanged = False
 	if doClassic:
 		try:
-			changed |= classic.Update(conn, args.cache, force=args.force)
+			worldChanged |= classic.Update(conn, args.cache, force=args.force)
 		except Exception as err:  # noqa: BLE001 - report and carry on with the other source
 			print(f"classic: FAILED: {err}")
 		try:
-			changed |= gamefiles.Update(conn, args.cache, force=args.force)
+			worldChanged |= gamefiles.Update(conn, args.cache, force=args.force)
 		except Exception as err:  # noqa: BLE001
 			print(f"gamefiles: FAILED: {err}")
+		try:
+			worldChanged |= questie.Update(conn, force=args.force)
+		except Exception as err:  # noqa: BLE001
+			print(f"questie: FAILED: {err}")
+	changed = worldChanged
 	if doEverloot:
 		try:
 			changed |= everloot.Update(conn, force=args.force)
@@ -52,7 +70,7 @@ def Update(conn, args, doClassic=True, doEverloot=True):
 		unknown, linked = everloot.LinkNames(conn)
 		print(f"link: {linked} of {unknown} Forever-only NPCs matched to Classic ids by name")
 	if changed or args.force or not os.path.exists(args.out):
-		export.Build(conn, args.out, scope=args.scope, minChance=args.min_chance / 100, maxSources=args.max_sources)
+		Build(conn, args, worldChanged=worldChanged or args.force or not os.path.exists(os.path.join(FOREVERDB_DATA, "ForeverDB_Data.toc")))
 	else:
 		print("build: skipped, nothing changed")
 	return changed
@@ -99,6 +117,14 @@ def Status(conn):
 	print(f"  build     {meta.get('gamefiles.build', 'never')}   imported {meta.get('gamefiles.imported', 'never')}")
 	for kind, count in q("SELECT kind, COUNT(*) FROM recipe GROUP BY kind ORDER BY kind"):
 		print(f"  {kind:<10} {count:>9,} recipes")
+	print("QuestieDB (Forever build, from $WOW_ADDONS)")
+	print(f"  commit    {str(meta.get('questie.commit', '-'))[:10]}   imported {meta.get('questie.imported', 'never')}")
+	for entity, count in q("SELECT entity, COUNT(*) FROM questie GROUP BY entity ORDER BY entity"):
+		print(f"  {entity:<10} {count:>9,}")
+	print("ForeverDB world tables")
+	for table in ("classic_quest", "classic_quest_relation", "classic_spawn", "classic_vendor", "classic_trainer", "classic_kill_rep"):
+		print(f"  {table:<24} {q(f'SELECT COUNT(*) FROM {table}')[0][0]:>9,}")
+	print(f"  {'wow_table':<24} {q('SELECT COUNT(*) FROM wow_table')[0][0]:>9,}  ({meta.get('world.imported', 'never')})")
 	print("Everloot")
 	print(f"  dataAsOf  {meta.get('everloot.dataAsOf', 'never')}   pulled {meta.get('everloot.pulled', 'never')}")
 	print(f"  site      {meta.get('everloot.uploads', '?')} uploads, {meta.get('everloot.lootWindows', '?')} loot windows")
@@ -114,10 +140,12 @@ def Status(conn):
 
 def Main(argv=None):
 	parser = argparse.ArgumentParser(description="Drop data pipeline (CMaNGOS + Everloot -> SQLite -> addon Lua).")
-	parser.add_argument("command", choices=["update", "watch", "status", "classic", "gamefiles", "everloot", "build"])
+	parser.add_argument("command", choices=["update", "watch", "status", "classic", "gamefiles", "questie", "everloot", "build", "verify"])
 	parser.add_argument("--db", default=DEFAULT_DB, help="SQLite file (default: tools/dropdata/drops.sqlite)")
 	parser.add_argument("--cache", default=DEFAULT_CACHE, help="download cache folder")
 	parser.add_argument("--out", default=DEFAULT_OUT, help="Lua file to write")
+	parser.add_argument("--target", choices=["farmplanner", "foreverdb", "all"], default="all",
+		help="which addon's data files to write (default: all)")
 	parser.add_argument("--scope", choices=["reagents", "all"], default="reagents",
 		help="items to export: reagents and trade goods (plus anything Everloot measured), or every item")
 	parser.add_argument("--min-chance", type=float, default=0.2, help="lowest Classic chance to export, in percent")
@@ -139,11 +167,15 @@ def Main(argv=None):
 			classic.Update(conn, args.cache, force=args.force)
 		elif args.command == "gamefiles":
 			gamefiles.Update(conn, args.cache, force=args.force)
+		elif args.command == "questie":
+			questie.Update(conn, force=args.force)
 		elif args.command == "everloot":
 			everloot.Update(conn, force=args.force)
 			everloot.LinkNames(conn)
 		elif args.command == "build":
-			export.Build(conn, args.out, scope=args.scope, minChance=args.min_chance / 100, maxSources=args.max_sources)
+			Build(conn, args)
+		elif args.command == "verify":
+			return 0 if foreverdb.Verify(conn, FOREVERDB_DATA) else 1
 	except KeyboardInterrupt:
 		print("stopped")
 	finally:
