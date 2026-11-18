@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: ForeverUI
-## Notes: Small UI improvements: reagent bag inside the combined bags, bag window size, Disenchant button, movable/attachable bag slots bar, hideable micro menu buttons, XP on the player frame with an option to hide the experience bar, bar art on action bars 2-8, quest icons above enemy nameplates for mobs you still need, chat window fading, a hideable social button and hiding the collapsed damage meter.
+## Notes: Small UI improvements: reagent bag inside the combined bags, bag window size, Disenchant button, movable/attachable bag slots bar, hideable micro menu buttons, XP on the player frame with an option to hide the experience bar, bar art on action bars 2-8, quest icons above enemy nameplates for mobs you still need, chat window fading, a hideable social button, hiding the collapsed damage meter, and vendor, trainer, auctioneer, bank and other town NPC icons on the world map.
 ## Author: Danaj
 ## Version: @project-version@
 ## SavedVariables: ForeverUIDB
@@ -16,4 +16,6 @@ Modules\BarArt.lua
 Modules\QuestMobs.lua
 Modules\Chat.lua
 Modules\DamageMeter.lua
+Data\MapNPCs.lua
+Modules\MapNPCs.lua
 Options.lua

@@ -1,7 +1,8 @@
 # dropdata
 
 Builds the data for FarmPlanner (`addons/FarmPlanner/Data/Drops.lua`: reagent sources and recipes; its mob & drop database is ForeverDB now) and ForeverDB
-(`addons/ForeverDB_Data/ForeverDB_Data.toc`, `addons/ForeverDB/Data/Rates.lua`).
+(`addons/ForeverDB_Data/ForeverDB_Data.toc`, `addons/ForeverDB/Data/Rates.lua`), and ForeverUI's world map NPC icons
+(`addons/ForeverUI/Data/MapNPCs.lua`, written with ForeverDB's data from the same sources).
 Python 3.10+, standard library only. Data is kept in a local SQLite file (`drops.sqlite`, git-ignored).
 
 ## Sources
@@ -54,6 +55,7 @@ After a rebuild, deploy the addon and `/reload` in game.
 - `gamefiles.py`: recipes and item conversions from Forever's game tables
 - `export.py`: FarmPlanner's Lua writer (the packed format is documented at the top)
 - `foreverdb.py`: ForeverDB exporter (record and index formats documented at the top)
+- `mapnpcs.py`: ForeverUI's world map NPC icons (town NPCs with a service and their map points)
 - `metastore.py`, `cbor.py`: TOC metadata store writer/reader, CBOR codec
 - `world.py`: Forever game tables for ForeverDB (items, spells, zones, factions)
 - `questie.py`: QuestieDB Forever decoder
