@@ -1,7 +1,5 @@
 # ForeverDB changelog
 
-## Unreleased
-
 - New icon (a spyglass; the book was the Dungeon Journal addon's). Map pins are larger. API: `ForeverDB.MapMarks()` and `ForeverDB.ClearMapMarks()` for what Mark on Map shows.
 - First version (data spike). Reads its data from the `ForeverDB_Data` addon's TOC metadata on demand (base64 + zlib + CBOR records, built by `tools/dropdata`), so the full item list with every drop source costs memory only for what is looked up. `/fdb debug` reports the data, decode timings and memory; `/fdb item <id>` prints one record.
 - Data: every item (Forever's own item table plus QuestieDB and CMaNGOS), creature, object, quest, profession/trainer spell, zone and faction. Records carry full drop tables (every chance, kill/skinning/pickpocketing/containers/fishing/disenchanting), vendors, trainers, quest givers/enders/objectives/rewards/text, spawn points on zone maps, kill reputation and recipes. Searchable fields are kept in packed in-memory indexes. Everloot's Forever drop rates load from `Data/Rates.lua`.
