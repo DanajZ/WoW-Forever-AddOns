@@ -488,6 +488,20 @@ local function BuildWorldMap(page, db)
 		icon:SetPoint("LEFT", cb, "RIGHT", 180, 0)
 		icon:SetTexture(M.RoleIcon(role))
 	end
+
+	local D = ns.DungeonMap
+	local ddb = db[D.key]
+	local function DChanged() ns.SettingChanged(D) end
+	page:Section(D, "DungeonJournal maps",
+		"Shows your arrow, like the world map's, on the DungeonJournal addon's dungeon maps while you're on that "
+		.. "floor, in its window and on the world map. Only maps from the game's own map art; the journal's "
+		.. "hand-drawn maps of Forever's dungeons can't show it.")
+	page:Check("Show my position on DungeonJournal's dungeon maps", 0,
+		function() return ddb.enabled end, function(v) ddb.enabled = v; DChanged() end)
+	page:Check("Show my group too", 24,
+		function() return ddb.party end, function(v) ddb.party = v; DChanged() end)
+	page:Sliders({ label = "Arrow size", min = 12, max = 40, step = 1, fmt = "%s: %d px",
+		get = function() return ddb.size end, set = function(v) ddb.size = v; DChanged() end })
 end
 
 local TABS = {
