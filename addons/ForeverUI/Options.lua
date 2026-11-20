@@ -439,7 +439,7 @@ local function BuildWorldMap(page, db)
 	page:Section(M, "NPC icons",
 		"Shows town NPCs on zone and city maps, with the minimap tracking icons: vendors, trainers, auctioneers, "
 		.. "bankers, innkeepers, flight masters and more. NPCs hostile to your faction are left out. The button "
-		.. "next to the map's filter button picks what's shown, like the minimap's tracking button.")
+		.. "in the map's top-left corner picks what's shown, like the minimap's tracking button.")
 	page:Check("Show NPC icons on the world map", 0,
 		function() return mdb.enabled end, function(v) mdb.enabled = v; Changed() end)
 	page:Check("Show the NPC icon button on the world map", 0,
@@ -475,6 +475,7 @@ local TABS = {
 ---------------------------------------------------------------------------
 local pages = {}
 local currentPage
+local LayoutTabs
 
 local function SelectTab(key)
 	local found
@@ -516,6 +517,36 @@ StaticPopupDialogs["FOREVERUI_RESET_TAB"] = {
 	hideOnEscape = true,
 }
 
+-- Tabs get TAB_PAD around their label and TAB_GAP between them. When they
+-- don't all fit across the panel, the padding shrinks evenly (to TAB_PAD_MIN)
+-- so the last tab doesn't run off the edge.
+local TAB_LEFT, TAB_RIGHT = 12, 12
+local TAB_PAD, TAB_PAD_MIN, TAB_GAP = 40, 16, 5
+
+function LayoutTabs(panel)
+	if #pages == 0 or not pages[1].tabButton then return end
+	local textW = 0
+	for _, page in ipairs(pages) do textW = textW + page.tabButton.Text:GetStringWidth() end
+	local gaps = TAB_GAP * (#pages - 1)
+	local avail = (panel:GetWidth() or 0) - TAB_LEFT - TAB_RIGHT
+	local pad = TAB_PAD
+	if avail > 0 and textW + gaps + TAB_PAD * #pages > avail then
+		pad = math.max(TAB_PAD_MIN, math.floor((avail - textW - gaps) / #pages))
+	end
+	local prev
+	for _, page in ipairs(pages) do
+		local tab = page.tabButton
+		tab:SetSize(tab.Text:GetStringWidth() + pad, 37)
+		tab:ClearAllPoints()
+		if prev then
+			tab:SetPoint("BOTTOMLEFT", prev, "BOTTOMRIGHT", TAB_GAP, 0)
+		else
+			tab:SetPoint("BOTTOMLEFT", panel, "TOPLEFT", TAB_LEFT, -HEADER_H + 4)
+		end
+		prev = tab
+	end
+end
+
 local function BuildHeader(panel)
 	local title = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightHuge")
 	title:SetPoint("TOPLEFT", 7, -22)
@@ -537,24 +568,18 @@ local function BuildHeader(panel)
 	divider:SetAtlas("Options_HorizontalDivider", true)
 	divider:SetPoint("TOP", 0, -HEADER_H + 4)
 
-	local prev
 	for _, page in ipairs(pages) do
 		local tab = CreateFrame("Button", nil, panel, "MinimalTabTemplate")
 		tab.tabText = page.tab.text
 		tab.Text:SetText(page.tab.text)
-		tab:SetSize(tab.Text:GetStringWidth() + 40, 37)
-		if prev then
-			tab:SetPoint("BOTTOMLEFT", prev, "BOTTOMRIGHT", 5, 0)
-		else
-			tab:SetPoint("BOTTOMLEFT", panel, "TOPLEFT", 12, -HEADER_H + 4)
-		end
 		tab:SetScript("OnClick", function()
 			if PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB) end
 			SelectTab(page.tab.key)
 		end)
 		page.tabButton = tab
-		prev = tab
 	end
+	LayoutTabs(panel)
+	panel:HookScript("OnSizeChanged", LayoutTabs)
 end
 
 function ns.BuildOptions()
@@ -574,7 +599,10 @@ function ns.BuildOptions()
 	function ns.RefreshOptions()
 		for _, w in ipairs(widgets) do w.Refresh() end
 	end
-	panel:SetScript("OnShow", ns.RefreshOptions)
+	panel:SetScript("OnShow", function(self)
+		LayoutTabs(self) -- the panel's width is only known once Settings shows it
+		ns.RefreshOptions()
+	end)
 	ns.RefreshOptions()
 	SelectTab(db.optionsTab)
 
