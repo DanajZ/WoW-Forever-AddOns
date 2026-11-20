@@ -277,15 +277,31 @@ local function UpdateButtonState(self)
 	self.AddTexture:SetAlpha(add)
 end
 
+-- Join the button column in the map's top-left corner: on Forever, Blizzard's
+-- pin button and other addons' map buttons (RareScanner, via the
+-- Krowi_WorldMapButtons library) stack down from TOPLEFT (3, 0) in 32px
+-- steps. Go below the last one that's shown. (The right side is no good:
+-- the quest log panel and ForeverDungeonJournal's "Dungeon Map" button
+-- cover it.)
+local BUTTON_X, BUTTON_Y, BUTTON_STEP = 3, 0, 32
+
 local function PlaceButton(map)
 	button:ClearAllPoints()
-	local filter = map.WorldMapTrackingOptionsButton
-	if filter then
-		button:SetPoint("LEFT", filter, "RIGHT", -2, 0)
-	elseif map.NavBar then
-		button:SetPoint("LEFT", map.NavBar, "RIGHT", 10, -2)
+	local container = map.GetCanvasContainer and map:GetCanvasContainer()
+	if container then
+		local y = BUTTON_Y
+		local libStub = rawget(_G, "LibStub")
+		local lib = libStub and libStub("Krowi_WorldMapButtons-1.4", true)
+		if lib and lib.Buttons then
+			for _, b in ipairs(lib.Buttons) do
+				if b ~= button and b:IsShown() then y = y - BUTTON_STEP end
+			end
+		elseif map.WorldMapTrackingPinButton and map.WorldMapTrackingPinButton:IsShown() then
+			y = y - BUTTON_STEP
+		end
+		button:SetPoint("TOPLEFT", container, "TOPLEFT", BUTTON_X, y)
 	else
-		button:SetPoint("TOPRIGHT", map:GetCanvasContainer(), "TOPRIGHT", -40, -2)
+		button:SetPoint("TOPLEFT", map, "TOPLEFT", 8, -60)
 	end
 end
 
@@ -362,10 +378,8 @@ local function Hook()
 	hooksecurefunc(map, "OnMapChanged", Redraw)
 	if map.OnCanvasScaleChanged then hooksecurefunc(map, "OnCanvasScaleChanged", Redraw) end
 	if map.OnCanvasSizeChanged then hooksecurefunc(map, "OnCanvasSizeChanged", Redraw) end
-	-- Blizzard moves its filter button when gamepad mode changes; follow it.
-	if map.AdjustOverlayFrames then
-		hooksecurefunc(map, "AdjustOverlayFrames", function() if button then ns.Try("map button", PlaceButton, map) end end)
-	end
+	-- The other corner buttons show/hide (and get restacked) per map.
+	hooksecurefunc(map, "OnMapChanged", function() if button then ns.Try("map button", PlaceButton, map) end end)
 	map:HookScript("OnShow", function()
 		Redraw()
 		if button then ns.Try("map button", PlaceButton, map) end
