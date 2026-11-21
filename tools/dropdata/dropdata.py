@@ -2,6 +2,7 @@
 
   python tools/dropdata/dropdata.py update        pull what changed, rebuild the Lua file if needed
   python tools/dropdata/dropdata.py watch         keep doing that on a schedule (Ctrl+C to stop)
+  python tools/dropdata/dropdata.py watch --deploy   ...and deploy each addon whose data changed to the game
   python tools/dropdata/dropdata.py status        what's in the database and when it was pulled
   python tools/dropdata/dropdata.py classic|gamefiles|questie|everloot|build   run one step on its own
   python tools/dropdata/dropdata.py verify        decode ForeverDB records back and compare them to the database
@@ -10,7 +11,9 @@ See tools/dropdata/README.md.
 """
 
 import argparse
+import hashlib
 import os
+import subprocess
 import sys
 import time
 from datetime import datetime
@@ -37,12 +40,61 @@ def Stamp():
 	return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _FileHash(path):
+	try:
+		with open(path, "rb") as f:
+			return hashlib.sha1(f.read()).hexdigest()
+	except OSError:
+		return None
+
+
 def Build(conn, args, worldChanged=True):
-	"""worldChanged False: only Everloot changed, so ForeverDB's big TOC stays as it is."""
+	"""worldChanged False: only Everloot changed, so ForeverDB's big TOC stays as it is.
+	Returns the names of the addons whose data files changed on disk."""
+	outputs = {}  # path -> addon folder name
+	if args.target in ("farmplanner", "all"):
+		outputs[args.out] = "FarmPlanner"
+	if args.target in ("foreverdb", "all"):
+		outputs[FOREVERDB_RATES] = "ForeverDB"
+		outputs[os.path.join(FOREVERDB_DATA, "ForeverDB_Data.toc")] = "ForeverDB_Data"
+		outputs[FOREVERUI_MAPNPCS] = "ForeverUI"
+	before = {path: _FileHash(path) for path in outputs}
 	if args.target in ("farmplanner", "all"):
 		export.Build(conn, args.out, scope=args.scope, minChance=args.min_chance / 100, maxSources=args.max_sources)
 	if args.target in ("foreverdb", "all"):
 		foreverdb.Build(conn, FOREVERDB_DATA, FOREVERDB_RATES, ratesOnly=not worldChanged, mapNpcsPath=FOREVERUI_MAPNPCS)
+	changed = []
+	for path, name in outputs.items():
+		if _FileHash(path) != before[path] and name not in changed:
+			changed.append(name)
+	return changed
+
+
+DEPLOY_SCRIPT = os.path.join(REPO, "scripts", "Deploy-Addon.ps1")
+
+
+def Deploy(names):
+	"""Run Deploy-Addon.ps1 for each addon. A failure is reported, never raised, so watch keeps going."""
+	if not names:
+		print("deploy: nothing changed, skipped")
+		return
+	for name in names:
+		try:
+			result = subprocess.run(
+				["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", DEPLOY_SCRIPT, "-Name", name],
+				cwd=REPO, capture_output=True, text=True, timeout=600)
+		except (OSError, subprocess.SubprocessError) as err:
+			print(f"deploy: {name} FAILED: {err}")
+			continue
+		output = (result.stdout + result.stderr).strip()
+		if result.returncode == 0:
+			print(f"deploy: {output.splitlines()[-1] if output else name}")
+		else:
+			print(f"deploy: {name} FAILED (exit {result.returncode}): {output}")
+	if "ForeverDB_Data" in names:
+		print("deploy: ForeverDB_Data's TOC changed - restart the game client (a /reload won't load it)")
+	else:
+		print("deploy: /reload in game to load the new data")
 
 
 def Update(conn, args, doClassic=True, doEverloot=True):
@@ -71,7 +123,9 @@ def Update(conn, args, doClassic=True, doEverloot=True):
 		unknown, linked = everloot.LinkNames(conn)
 		print(f"link: {linked} of {unknown} Forever-only NPCs matched to Classic ids by name")
 	if changed or args.force or not os.path.exists(args.out):
-		Build(conn, args, worldChanged=worldChanged or args.force or not os.path.exists(os.path.join(FOREVERDB_DATA, "ForeverDB_Data.toc")))
+		built = Build(conn, args, worldChanged=worldChanged or args.force or not os.path.exists(os.path.join(FOREVERDB_DATA, "ForeverDB_Data.toc")))
+		if args.deploy:
+			Deploy(built)
 	else:
 		print("build: skipped, nothing changed")
 	return changed
@@ -86,7 +140,8 @@ def Watch(conn, args):
 	me = str(os.getpid())
 	with open(WATCH_LOCK, "w") as f:
 		f.write(me)
-	print(f"watching: Everloot every {args.interval // 60} min, CMaNGOS and game files every {args.classic_interval // 3600} h. Ctrl+C to stop.")
+	print(f"watching: Everloot every {args.interval // 60} min, CMaNGOS and game files every {args.classic_interval // 3600} h"
+		+ (", deploying changed addons to the game" if args.deploy else "") + ". Ctrl+C to stop.")
 	nextClassic = 0
 	while True:
 		try:
@@ -154,6 +209,8 @@ def Main(argv=None):
 	parser.add_argument("--force", action="store_true", help="ignore change detection and re-import/rebuild")
 	parser.add_argument("--interval", type=int, default=1800, help="watch: seconds between Everloot checks")
 	parser.add_argument("--classic-interval", type=int, default=86400, help="watch: seconds between CMaNGOS and game file checks")
+	parser.add_argument("--deploy", action="store_true",
+		help="update/watch/build: after a rebuild, run scripts/Deploy-Addon.ps1 for each addon whose data changed")
 	args = parser.parse_args(argv)
 
 	conn = db.Open(args.db)
@@ -174,7 +231,9 @@ def Main(argv=None):
 			everloot.Update(conn, force=args.force)
 			everloot.LinkNames(conn)
 		elif args.command == "build":
-			Build(conn, args)
+			built = Build(conn, args)
+			if args.deploy:
+				Deploy(built)
 		elif args.command == "verify":
 			return 0 if foreverdb.Verify(conn, FOREVERDB_DATA) else 1
 	except KeyboardInterrupt:
