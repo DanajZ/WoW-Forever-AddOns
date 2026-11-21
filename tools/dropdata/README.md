@@ -28,6 +28,7 @@ The CMaNGOS full dump was last regenerated in January 2024. Later fixes live in 
 ```powershell
 python tools\dropdata\dropdata.py update     # pull what changed; rebuild the Lua file only if something did
 python tools\dropdata\dropdata.py watch      # repeat on a schedule until Ctrl+C
+python tools\dropdata\dropdata.py watch --deploy   # ...and deploy each addon whose data changed (also works with update/build)
 python tools\dropdata\dropdata.py status     # counts, data dates, last runs
 python tools\dropdata\dropdata.py build --scope all   # export every item, not just reagents
 python tools\dropdata\dropdata.py build --target foreverdb   # only ForeverDB's files
@@ -45,7 +46,9 @@ Set `EVERLOOT_API_KEY` (free key from everloot.app) for 5,000 rows per page and 
 Without it the API allows 500 rows per page and 30 requests per hour, which is still enough for an hourly pull today.
 Never commit the key.
 
-After a rebuild, deploy the addon and `/reload` in game.
+After a rebuild, deploy the addon and `/reload` in game, or pass `--deploy` to have the tool run
+`scripts\Deploy-Addon.ps1` for each addon whose data file actually changed (FarmPlanner, ForeverDB, ForeverDB_Data,
+ForeverUI). A failed deploy is printed and `watch` keeps running. A new `ForeverDB_Data.toc` needs a client restart, not just `/reload`.
 
 ## Files
 
