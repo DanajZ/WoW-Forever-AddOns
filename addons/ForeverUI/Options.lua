@@ -344,6 +344,20 @@ local function BuildPlayerFrame(page, db)
 			get = function() return xdb.y end, set = function(v) xdb.y = v; Changed() end })
 	page:Sliders({ label = "Width adjust", min = -60, max = 40, step = 1,
 		get = function() return xdb.widthAdjust end, set = function(v) xdb.widthAdjust = v; Changed() end })
+
+	local H = ns.HealthText
+	local hdb = db[H.key]
+	local function HChanged() ns.SettingChanged(H) end
+	page:Section(H, "Health text",
+		"Shows your health on the player frame's health bar. With both on, the numbers sit at the left end and "
+		.. "the percent at the right, in the same order as on nameplates. Blizzard's own status text on "
+		.. "this bar is hidden while either is on. /fui health percent and /fui health value toggle them.")
+	page:Check("Show my health percentage", 0,
+		function() return hdb.percent end, function(v) hdb.percent = v; HChanged() end)
+	page:Check("Show my health value", 0,
+		function() return hdb.value end, function(v) hdb.value = v; HChanged() end)
+	page:Check("Only while I'm below full health", 24,
+		function() return hdb.onlyHurt end, function(v) hdb.onlyHurt = v; HChanged() end)
 end
 
 ---------------------------------------------------------------------------
@@ -382,6 +396,22 @@ local function BuildNameplates(page, db)
 		preview:SetSize(qdb.size, qdb.size)
 		preview:SetAlpha(qdb.alpha)
 	end }
+
+	local P = ns.PlateHealth
+	local pdb = db[P.key]
+	page:Section(P, "Health text",
+		"Blizzard's own health text on nameplates. The two checkboxes are the same setting as Options > Nameplates > "
+		.. "Info Display, so changing it there changes it here too (Defaults leaves those two alone). Small simplified "
+		.. "nameplates only show it on your target. A change made in combat applies when combat ends. "
+		.. "/fui plates percent, /fui plates value and /fui plates hurt toggle them.")
+	page:Check("Show health percentage on nameplates", 0,
+		function() return P.Get("percent") end, function(v) P.Set("percent", v) end)
+	page:Check("Show health value on nameplates", 0,
+		function() return P.Get("value") end, function(v) P.Set("value", v) end)
+	page:Check("Only while they're below full health", 24,
+		function() return pdb.onlyHurt end, function(v) pdb.onlyHurt = v; ns.SettingChanged(P) end)
+	page:Check("Hide their name while they're below full health", 24,
+		function() return pdb.hideName end, function(v) pdb.hideName = v; ns.SettingChanged(P) end)
 end
 
 ---------------------------------------------------------------------------
