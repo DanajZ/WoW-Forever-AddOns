@@ -1,8 +1,8 @@
 # dropdata
 
 Builds the data for FarmPlanner (`addons/FarmPlanner/Data/Drops.lua`: reagent sources and recipes; its mob & drop database is ForeverDB now) and ForeverDB
-(`addons/ForeverDB_Data/ForeverDB_Data.toc`, `addons/ForeverDB/Data/Rates.lua`), and ForeverUI's world map NPC icons
-(`addons/ForeverUI/Data/MapNPCs.lua`, written with ForeverDB's data from the same sources).
+(`addons/ForeverDB_Data/ForeverDB_Data.toc`, `addons/ForeverDB/Data/Rates.lua`), and ForeverUI's world map NPC icons and library books
+(`addons/ForeverUI/Data/MapNPCs.lua`, `addons/ForeverUI/Data/LibraryBooks.lua`, written with ForeverDB's data from the same sources).
 Python 3.10+, standard library only. Data is kept in a local SQLite file (`drops.sqlite`, git-ignored).
 
 ## Sources
@@ -28,6 +28,7 @@ The CMaNGOS full dump was last regenerated in January 2024. Later fixes live in 
 ```powershell
 python tools\dropdata\dropdata.py update     # pull what changed; rebuild the Lua file only if something did
 python tools\dropdata\dropdata.py watch      # repeat on a schedule until Ctrl+C
+python tools\dropdata\dropdata.py watch --deploy   # ...and deploy each addon whose data changed (also works with update/build)
 python tools\dropdata\dropdata.py status     # counts, data dates, last runs
 python tools\dropdata\dropdata.py build --scope all   # export every item, not just reagents
 python tools\dropdata\dropdata.py build --target foreverdb   # only ForeverDB's files
@@ -45,7 +46,9 @@ Set `EVERLOOT_API_KEY` (free key from everloot.app) for 5,000 rows per page and 
 Without it the API allows 500 rows per page and 30 requests per hour, which is still enough for an hourly pull today.
 Never commit the key.
 
-After a rebuild, deploy the addon and `/reload` in game.
+After a rebuild, deploy the addon and `/reload` in game, or pass `--deploy` to have the tool run
+`scripts\Deploy-Addon.ps1` for each addon whose data file actually changed (FarmPlanner, ForeverDB, ForeverDB_Data,
+ForeverUI). A failed deploy is printed and `watch` keeps running. A new `ForeverDB_Data.toc` needs a client restart, not just `/reload`.
 
 ## Files
 
@@ -56,6 +59,7 @@ After a rebuild, deploy the addon and `/reload` in game.
 - `export.py`: FarmPlanner's Lua writer (the packed format is documented at the top)
 - `foreverdb.py`: ForeverDB exporter (record and index formats documented at the top)
 - `mapnpcs.py`: ForeverUI's world map NPC icons (town NPCs with a service and their map points)
+- `librarybooks.py`: ForeverUI's library books (each book's object position, its quest and the librarians it goes to)
 - `metastore.py`, `cbor.py`: TOC metadata store writer/reader, CBOR codec
 - `world.py`: Forever game tables for ForeverDB (items, spells, zones, factions)
 - `questie.py`: QuestieDB Forever decoder
