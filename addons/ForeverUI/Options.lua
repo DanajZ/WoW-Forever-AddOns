@@ -488,6 +488,30 @@ local function BuildWorldMap(page, db)
 		icon:SetPoint("LEFT", cb, "RIGHT", 180, 0)
 		icon:SetTexture(M.RoleIcon(role))
 	end
+
+	local L = ns.LibraryBooks
+	local ldb = db[L.key]
+	local function LChanged() ns.SettingChanged(L) end
+	page:Section(L, "Library books",
+		"Marks the library books (\"a fine addition to any library's collection\") on the world map until you turn them "
+		.. "in to the librarian. Books in your bags or bank keep a check mark, and the librarian gets a turn-in mark while "
+		.. "you hold books for them. The bank is read whenever you open it. Click a book to set a waypoint; /fui books lists them.")
+	page:Check("Show library books on the world map", 0,
+		function() return ldb.enabled end, function(v) ldb.enabled = v; LChanged() end)
+	page:Check("Also on continent and world maps", 24,
+		function() return ldb.continent end, function(v) ldb.continent = v; LChanged() end)
+	page:Check("Keep books I already have (bags or bank) on the map", 24,
+		function() return ldb.owned end, function(v) ldb.owned = v; LChanged() end)
+	page:Check("Show a turn-in mark on the librarian while I hold books", 24,
+		function() return ldb.turnIn end, function(v) ldb.turnIn = v; LChanged() end)
+	page:Check("Also on the minimap", 24,
+		function() return ldb.minimap end, function(v) ldb.minimap = v; LChanged() end)
+	page:Check("Chat message when I pick up or turn in a book", 0,
+		function() return ldb.announce end, function(v) ldb.announce = v; LChanged() end)
+	page:Sliders({ label = "Book icon size", min = 12, max = 32, step = 1, fmt = "%s: %d px",
+		get = function() return ldb.iconSize end, set = function(v) ldb.iconSize = v; LChanged() end },
+		{ label = "Minimap icon size", min = 8, max = 24, step = 1, fmt = "%s: %d px",
+		get = function() return ldb.minimapIconSize end, set = function(v) ldb.minimapIconSize = v; LChanged() end })
 end
 
 local TABS = {
