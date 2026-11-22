@@ -81,6 +81,7 @@ function Describe.item(id, r)
 	end
 	if r.rew then print("  reward from: " .. NameList("quest", r.rew)) end
 	if r.need then print("  needed for: " .. NameList("quest", r.need)) end
+	if r.qgive then print("  given by quest: " .. NameList("quest", r.qgive)) end
 	if r.cr then
 		local spells = R.Rows(r.cr, "spell", "count")
 		print("  made by: " .. NameList("spell", { spells[1].spell }) .. (#spells > 1 and Gray(" +" .. (#spells - 1)) or ""))
@@ -318,7 +319,7 @@ local HELP = {
 	"/fdb  - open or close the database window",
 	"/fdb <text>  - search in the window: names, plus filters like  mobs lvl:20-30 zone:duskwood  or  items q:epic slot:2h",
 	"/fdb <item|npc|object|quest|spell|zone|faction> <id, name or link>  - open its page",
-	"/fdb target  - your target's page",
+	"/fdb target  - your target's page;  alt-click an item (bags, loot, chat links, ...)  - its page",
 	"/fdb find <text>  - search everything, results in chat;  /fdb info <kind> <id>  - one entry in chat",
 	"/fdb clearmap  - remove ForeverDB's map pins;  /fdb options  - the options panel",
 	"/fdb syntax  - the search filters",
