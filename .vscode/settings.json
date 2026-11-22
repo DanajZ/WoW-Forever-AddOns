@@ -202,7 +202,8 @@
         "C_CVar",
         "C_CurveUtil",
         "NamePlateSetupOptions",
-        "NamePlateConstants"
+        "NamePlateConstants",
+        "SetItemRef"
     ],
     "Lua.type.weakUnionCheck": true
 }

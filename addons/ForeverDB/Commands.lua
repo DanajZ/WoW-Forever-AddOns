@@ -318,7 +318,7 @@ local HELP = {
 	"/fdb  - open or close the database window",
 	"/fdb <text>  - search in the window: names, plus filters like  mobs lvl:20-30 zone:duskwood  or  items q:epic slot:2h",
 	"/fdb <item|npc|object|quest|spell|zone|faction> <id, name or link>  - open its page",
-	"/fdb target  - your target's page",
+	"/fdb target  - your target's page;  alt-click an item (bags, loot, chat links, ...)  - its page",
 	"/fdb find <text>  - search everything, results in chat;  /fdb info <kind> <id>  - one entry in chat",
 	"/fdb clearmap  - remove ForeverDB's map pins;  /fdb options  - the options panel",
 	"/fdb syntax  - the search filters",
