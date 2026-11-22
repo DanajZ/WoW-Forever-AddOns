@@ -737,9 +737,10 @@ def _Rates(ctx, path):
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
-def Build(conn, outDir, ratesPath, ratesOnly=False, mapNpcsPath=None):
+def Build(conn, outDir, ratesPath, ratesOnly=False, mapNpcsPath=None, libraryBooksPath=None):
 	"""Write the TOC records and Rates.lua; ratesOnly (an Everloot-only change) writes just Rates.lua.
-	mapNpcsPath: also write ForeverUI's world map NPC file (mapnpcs.py) from the same data."""
+	mapNpcsPath: also write ForeverUI's world map NPC file (mapnpcs.py) from the same data.
+	libraryBooksPath: also write ForeverUI's library book file (librarybooks.py)."""
 	started = time.time()
 	ctx = Context(conn)
 	if ratesOnly:
@@ -774,6 +775,9 @@ def Build(conn, outDir, ratesPath, ratesOnly=False, mapNpcsPath=None):
 	if mapNpcsPath:
 		import mapnpcs  # imports this module, so not at the top
 		mapnpcs.Build(ctx, classicSpawns, mapNpcsPath)
+	if libraryBooksPath:
+		import librarybooks
+		librarybooks.Build(ctx, conn, libraryBooksPath)
 	rates = _Rates(ctx, ratesPath)
 	print(f"foreverdb: {path} ({size / 1024 / 1024:.1f} MB, {len(writer.lines):,} lines, {writer.records:,} records): "
 		+ ", ".join(f"{v:,} {k}" for k, v in counts.items()) + f"; {rates} Everloot sources ({time.time() - started:.0f}s)")
