@@ -329,21 +329,46 @@ def _Index(entries, spec, extra=None):
 #   stack, max, desc, cls class mask, race race mask, skill {skill, rank}, pvp rank, stats {statType...},
 #   set {id, name, items...}, sq quest it starts, teach spell it teaches, slots bag slots,
 #   src drop triples (from mobs, objects, containers, fishing areas, disenchanting),
-#   ven {npc, max...}, rew {quest...} rewarded by, need {quest...} needed for, cr {spell, count...} made by,
+#   ven {npc, max...}, rew {quest...} rewarded by, need {quest...} needed for,
+#   qgive {quest...} quests that hand the item out to use (SrcItemId), cr {spell, count...} made by,
 #   use {spell, count...} reagent in, cont drop triples it contains, de drop triples it disenchants into
 def _Items(ctx, writer):
 	ids = sorted(set(ctx.sparse) | {i for i, q in ctx.qItem.items() if q.get("name")})
-	rewards, needs = defaultdict(set), defaultdict(set)
+	rewards, needs, given = defaultdict(set), defaultdict(set), defaultdict(set)
 	for quest, q in ctx.cQuests.items():
 		for f in [f"RewItemId{i}" for i in range(1, 5)] + [f"RewChoiceItemId{i}" for i in range(1, 7)]:
 			if q.get(f):
 				rewards[q[f]].add(quest)
 		for i in range(1, 5):
-			if q.get(f"ReqItemId{i}"):
-				needs[q[f"ReqItemId{i}"]].add(quest)
+			for f in (f"ReqItemId{i}", f"ReqSourceId{i}"):
+				if q.get(f):
+					needs[q[f]].add(quest)
+		if q.get("SrcItemId"):
+			given[q["SrcItemId"]].add(quest)
+	# QuestieDB fills the gaps: quests CMaNGOS doesn't have, and items it links to quests some other way
+	quests = set(ctx.cQuests) | {i for i, q in ctx.qQuest.items() if q.get("name")}
+	for quest, q in ctx.qQuest.items():
+		if quest not in quests:
+			continue
+		if q.get("sourceItemId"):
+			given[q["sourceItemId"]].add(quest)
+		for item in q.get("requiredSourceItems") or ():
+			if isinstance(item, int) and item:
+				needs[item].add(quest)
+		obj = q.get("objectives") or {}
+		if isinstance(obj, list):
+			obj = {str(i + 1): v for i, v in enumerate(obj) if v}
+		for row in obj.get("3") or ():
+			if row and row[0]:
+				needs[row[0]].add(quest)
 	for item, q in ctx.qItem.items():
 		for quest in q.get("questRewards") or ():
 			rewards[item].add(quest)
+		for quest in q.get("relatedQuests") or ():
+			if quest in quests:
+				needs[item].add(quest)
+	for item, qs in given.items():
+		needs[item] -= qs
 	statCount = Counter()
 	for r in ctx.sparse.values():
 		for k in range(10):
@@ -383,7 +408,7 @@ def _Items(ctx, writer):
 				if setRow else None,
 			"sq": sp.get("StartQuestID") or q.get("startQuest"), "teach": q.get("teachesSpell"),
 			"src": drops, "ven": _Flat(vendors), "rew": sorted(rewards.get(item, ())), "need": sorted(needs.get(item, ())),
-			"cr": _Flat(ctx.recipeOut.get(item, ())), "use": _Flat(sorted(ctx.recipeUse.get(item, ()))),
+			"qgive": sorted(given.get(item, ())), "cr": _Flat(ctx.recipeOut.get(item, ())), "use": _Flat(sorted(ctx.recipeUse.get(item, ()))),
 			"cont": _Flat((i, _Chance(ch, qu)) for i, ch, qu in ctx.dropsBySource.get(("item", item), ())),
 			"de": _Flat((i, _Chance(ch, qu)) for i, ch, qu in ctx.dropsBySource.get(("disenchant", item), ())),
 		})

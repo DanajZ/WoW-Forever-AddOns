@@ -81,6 +81,7 @@ function Describe.item(id, r)
 	end
 	if r.rew then print("  reward from: " .. NameList("quest", r.rew)) end
 	if r.need then print("  needed for: " .. NameList("quest", r.need)) end
+	if r.qgive then print("  given by quest: " .. NameList("quest", r.qgive)) end
 	if r.cr then
 		local spells = R.Rows(r.cr, "spell", "count")
 		print("  made by: " .. NameList("spell", { spells[1].spell }) .. (#spells > 1 and Gray(" +" .. (#spells - 1)) or ""))
