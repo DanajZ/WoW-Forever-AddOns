@@ -349,15 +349,26 @@ local function BuildPlayerFrame(page, db)
 	local hdb = db[H.key]
 	local function HChanged() ns.SettingChanged(H) end
 	page:Section(H, "Health text",
-		"Shows your health on the player frame's health bar. With both on, the numbers sit at the left end and "
-		.. "the percent at the right, in the same order as on nameplates. Blizzard's own status text on "
+		"Shows your health on the player frame's health bar. With both on, it's laid out like the target frame: "
+		.. "the value at the left and the percent at the right below full health, and your total health at full "
+		.. "health while you mouse over the bar. Blizzard's own status text on "
 		.. "this bar is hidden while either is on. /fui health percent and /fui health value toggle them.")
 	page:Check("Show my health percentage", 0,
 		function() return hdb.percent end, function(v) hdb.percent = v; HChanged() end)
 	page:Check("Show my health value", 0,
 		function() return hdb.value end, function(v) hdb.value = v; HChanged() end)
-	page:Check("Only while I'm below full health", 24,
-		function() return hdb.onlyHurt end, function(v) hdb.onlyHurt = v; HChanged() end)
+
+	local T = ns.TargetHealth
+	local tdb = db[T.key]
+	local function TChanged() ns.SettingChanged(T) end
+	page:Section(T, "Target health text",
+		"Shows your target's health on the target frame the same way as on nameplates: the value at the left and "
+		.. "the percent at the right while it's below full health, and its total health at full health. "
+		.. "/fui target and /fui tot toggle them.")
+	page:Check("Show health on the target frame", 0,
+		function() return tdb.target end, function(v) tdb.target = v; TChanged() end)
+	page:Check("Show health on the target of target frame", 0,
+		function() return tdb.tot end, function(v) tdb.tot = v; TChanged() end)
 end
 
 ---------------------------------------------------------------------------
