@@ -34,6 +34,7 @@ DEFAULT_OUT = os.path.join(REPO, "addons", "FarmPlanner", "Data", "Drops.lua")
 FOREVERDB_DATA = os.path.join(REPO, "addons", "ForeverDB_Data")
 FOREVERDB_RATES = os.path.join(REPO, "addons", "ForeverDB", "Data", "Rates.lua")
 FOREVERUI_MAPNPCS = os.path.join(REPO, "addons", "ForeverUI", "Data", "MapNPCs.lua")
+FOREVERUI_BOOKS = os.path.join(REPO, "addons", "ForeverUI", "Data", "LibraryBooks.lua")
 
 
 def Stamp():
@@ -58,11 +59,13 @@ def Build(conn, args, worldChanged=True):
 		outputs[FOREVERDB_RATES] = "ForeverDB"
 		outputs[os.path.join(FOREVERDB_DATA, "ForeverDB_Data.toc")] = "ForeverDB_Data"
 		outputs[FOREVERUI_MAPNPCS] = "ForeverUI"
+		outputs[FOREVERUI_BOOKS] = "ForeverUI"
 	before = {path: _FileHash(path) for path in outputs}
 	if args.target in ("farmplanner", "all"):
 		export.Build(conn, args.out, scope=args.scope, minChance=args.min_chance / 100, maxSources=args.max_sources)
 	if args.target in ("foreverdb", "all"):
-		foreverdb.Build(conn, FOREVERDB_DATA, FOREVERDB_RATES, ratesOnly=not worldChanged, mapNpcsPath=FOREVERUI_MAPNPCS)
+		foreverdb.Build(conn, FOREVERDB_DATA, FOREVERDB_RATES, ratesOnly=not worldChanged, mapNpcsPath=FOREVERUI_MAPNPCS,
+			libraryBooksPath=FOREVERUI_BOOKS)
 	changed = []
 	for path, name in outputs.items():
 		if _FileHash(path) != before[path] and name not in changed:
