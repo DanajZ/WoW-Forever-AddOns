@@ -471,6 +471,7 @@ function Render.itemBody(id, r)
 	QuestList("Reward from", r.rew)
 	if r.sq and r.sq > 0 then QuestList("Starts a quest", { r.sq }) end
 	QuestList("Needed for", r.need)
+	QuestList("Given by quest", r.qgive)
 	local made = R.Rows(r.cr, "spell", "count")
 	if #made > 0 then
 		B:Header("Created by")

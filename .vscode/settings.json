@@ -203,6 +203,17 @@
         "C_CurveUtil",
         "NamePlateSetupOptions",
         "NamePlateConstants",
+        "C_SuperTrack",
+        "UnitFullName",
+        "GetRealmName",
+        "C_Texture",
+        "C_Timer",
+        "GetCVar",
+        "GetPlayerFacing",
+        "UnitPosition",
+        "CreateVector2D",
+        "C_Minimap",
+        "Minimap",
         "SetItemRef"
     ],
     "Lua.type.weakUnionCheck": true
