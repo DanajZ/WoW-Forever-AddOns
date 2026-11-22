@@ -17,9 +17,13 @@ local ROW_H = 20
 local LIMIT = 100            -- rows per section before "and N more"
 local PAD = 10
 
+local TAB_ROW_H = 30         -- section tabs: height of one row of tabs
+local TAB_GAP = 2
+
 local frame, scroll, content
 local texts, rows, buttons = {}, {}, {}
 local nt, nr, nb, y, width, lastButton
+local sections = {}          -- this page's headers: { text, offset (scroll value that puts it on top), count }
 
 ---------------------------------------------------------------------------
 -- Builder
@@ -63,8 +67,14 @@ function B:Text(text, font, indent, gap)
 end
 
 function B:Header(text)
+	if text and text ~= "" then sections[#sections + 1] = { text = text, offset = math.max(0, -y), count = 0 } end
 	y = y - 8
 	self:Text(text, "GameFontNormal", 0, 4)
+end
+
+local function CountRows(n)
+	local section = sections[#sections]
+	if section then section.count = section.count + n end
 end
 
 local function RowEnter(row)
@@ -130,6 +140,7 @@ function B:Row(icon, text, extra, onClick, onEnter, elite)
 	r.Extra:SetText(extra or "")
 	r.onClick, r.onEnter = onClick, onEnter
 	y = y - ROW_H
+	CountRows(1)
 	lastButton = nil
 	return r
 end
@@ -159,7 +170,10 @@ function B:Link(kind, id, extra, note)
 end
 
 function B:More(count)
-	if count > 0 then self:Text(U.Gray(("and %d more"):format(count)), "GameFontHighlightSmall", 0, 4) end
+	if count > 0 then
+		self:Text(U.Gray(("and %d more"):format(count)), "GameFontHighlightSmall", 0, 4)
+		CountRows(count)
+	end
 end
 
 local function AcquireButton()
@@ -457,6 +471,7 @@ function Render.itemBody(id, r)
 	QuestList("Reward from", r.rew)
 	if r.sq and r.sq > 0 then QuestList("Starts a quest", { r.sq }) end
 	QuestList("Needed for", r.need)
+	QuestList("Given by quest", r.qgive)
 	local made = R.Rows(r.cr, "spell", "count")
 	if #made > 0 then
 		B:Header("Created by")
@@ -732,6 +747,98 @@ function Render.factionBody(id, r)
 end
 
 ---------------------------------------------------------------------------
+-- Section tabs: one per header above the page (the Settings panel's tabs); a click scrolls to
+-- that section, and the tab of the section at the top of the view is highlighted
+---------------------------------------------------------------------------
+local strip
+local tabs = {}
+local selectedTab, pinned -- pinned: { index, offset } after a click, until the view scrolls away
+
+local function SelectTab(index)
+	if selectedTab == index then return end
+	selectedTab = index
+	for i, tab in ipairs(tabs) do
+		if tab.SetSelected then tab:SetSelected(i == index) end
+	end
+end
+
+local function OnScroll(_, offset)
+	offset = offset or scroll:GetVerticalScroll()
+	if pinned then
+		if math.abs(offset - pinned.offset) < 1 then return SelectTab(pinned.index) end
+		pinned = nil
+	end
+	local index
+	for i, section in ipairs(sections) do
+		if section.offset <= offset + 2 then index = i else break end
+	end
+	SelectTab(index)
+end
+
+local function JumpTo(index)
+	local section = sections[index]
+	if not section then return end
+	local target = math.min(section.offset, scroll:GetVerticalScrollRange() or section.offset)
+	pinned = { index = index, offset = target }
+	scroll:SetVerticalScroll(target)
+	SelectTab(index)
+end
+
+local function AcquireTab(i)
+	local tab = tabs[i]
+	if tab then return tab end
+	local ok, made = pcall(CreateFrame, "Button", nil, strip, "MinimalTabTemplate")
+	if ok and made then
+		tab = made
+	else
+		tab = CreateFrame("Button", nil, strip, "UIPanelButtonTemplate")
+		tab:SetHeight(22)
+	end
+	tab:SetScript("OnClick", function(self)
+		PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+		JumpTo(self.index)
+	end)
+	tabs[i] = tab
+	return tab
+end
+
+local function TabLabel(section)
+	return section.count > 0 and ("%s (%d)"):format(section.text, section.count) or section.text
+end
+
+-- Lays out the tabs for this page's sections; returns the strip's height (0 when hidden)
+local function LayoutTabs()
+	selectedTab, pinned = nil, nil
+	if #sections < 2 then
+		strip:Hide()
+		return 0
+	end
+	strip:Show()
+	local maxW = frame:GetWidth() - 16
+	local x, row = 0, 0
+	for i, section in ipairs(sections) do
+		local tab = AcquireTab(i)
+		tab.index = i
+		if tab.SetSelected then
+			tab.selected = nil -- reused tab: redraw it unselected (sets the small font measured below)
+			tab:OnSelected(false)
+		end
+		-- MinimalTabTemplate's label is its own Text font string, not the button's
+		local text = tab.Text
+		if text then text:SetText(TabLabel(section)) else tab:SetText(TabLabel(section)) text = tab:GetFontString() end
+		local w = (text and text:GetStringWidth() or 60) + 30
+		tab:SetWidth(w)
+		if x > 0 and x + w > maxW then x, row = 0, row + 1 end
+		tab:ClearAllPoints()
+		tab:SetPoint("BOTTOMLEFT", strip, "TOPLEFT", x, -(row + 1) * TAB_ROW_H)
+		tab:Show()
+		x = x + w + TAB_GAP
+	end
+	for i = #sections + 1, #tabs do tabs[i]:Hide() end
+	return (row + 1) * TAB_ROW_H + 2
+end
+
+---------------------------------------------------------------------------
 -- Frame
 ---------------------------------------------------------------------------
 function Pages.Create(parent)
@@ -740,9 +847,15 @@ function Pages.Create(parent)
 	frame.Background:SetPoint("TOPLEFT", 3, -3)
 	frame.Background:SetPoint("BOTTOMRIGHT", -3, 3)
 	U.SetAtlas(frame.Background, "auctionhouse-background-index", nil)
+	strip = CreateFrame("Frame", nil, frame)
+	strip:SetPoint("TOPLEFT", 8, -4)
+	strip:SetPoint("RIGHT", -8, 0)
+	strip:SetHeight(1)
+	strip:Hide()
 	scroll = CreateFrame("ScrollFrame", nil, frame, "ScrollFrameTemplate")
 	scroll:SetPoint("TOPLEFT", 4, -6)
 	scroll:SetPoint("BOTTOMRIGHT", -26, 6)
+	scroll:HookScript("OnVerticalScroll", function(self, offset) ns.SafeCall("section tabs", OnScroll, self, offset) end)
 	content = CreateFrame("Frame", nil, scroll)
 	content:SetSize(400, 1)
 	scroll:SetScrollChild(content)
@@ -758,6 +871,7 @@ function Pages.Show(kind, id)
 	if not width or width <= 0 then width = 560 end
 	content:SetWidth(width)
 	y, nt, nr, nb, lastButton = -PAD, 0, 0, 0, nil
+	wipe(sections)
 	header:Hide()
 	local ok = false
 	if r then
@@ -782,6 +896,9 @@ function Pages.Show(kind, id)
 	for i = nr + 1, #rows do rows[i]:Hide() end
 	for i = nb + 1, #buttons do buttons[i]:Hide() end
 	content:SetHeight(math.max(1, -y))
+	local stripH = LayoutTabs()
+	scroll:SetPoint("TOPLEFT", 4, -6 - stripH)
 	scroll:SetVerticalScroll(0)
+	OnScroll(scroll, 0)
 	return ok
 end
