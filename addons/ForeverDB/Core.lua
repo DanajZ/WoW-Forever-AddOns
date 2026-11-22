@@ -11,6 +11,7 @@ local DEFAULTS = {
 	minimapAngle = 200,     -- its position around the minimap, degrees
 	unitMenu = true,        -- "Show in ForeverDB" in target / focus portrait menus
 	dropTooltip = false,    -- a creature's best drops in its tooltip
+	altClickItem = true,    -- alt-click an item (bags, chat links, loot, ...) opens its page
 	window = {},            -- point, x, y
 	lastKind = "item",      -- tab the window opens on
 	sorts = {},             -- [kind] = { field, desc }

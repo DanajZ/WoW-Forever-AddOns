@@ -1,7 +1,8 @@
 local ADDON_NAME, ns = ...
 
 -- Every way into the database: the minimap button, the addon compartment, "Show in ForeverDB" in
--- target and focus portrait menus, a creature's best drops in its tooltip, and the options panel.
+-- target and focus portrait menus, alt-clicking an item, a creature's best drops in its tooltip,
+-- and the options panel.
 -- Other addons add their own entries through ForeverDB.RegisterMenu / RegisterUnitMenu (API.lua).
 local I = {}
 ns.Integrations = I
@@ -145,6 +146,47 @@ local function AddUnitMenu(_, root, contextData)
 end
 
 ---------------------------------------------------------------------------
+-- Alt-click an item: its page. Blizzard's item buttons (bags, bank, loot, merchant, character
+-- sheet, quest rewards, ...) send every modified click through HandleModifiedItemClick, and chat
+-- links go through SetItemRef. Both are post-hooked, so Blizzard's own handling runs untouched.
+---------------------------------------------------------------------------
+local lastAltID, lastAltTime
+
+local function IsAltOnly()
+	return IsAltKeyDown() and not IsShiftKeyDown() and not IsControlKeyDown()
+end
+
+local function OpenItemFromLink(link)
+	if not ns.db.altClickItem or type(link) ~= "string" or not IsAltOnly() then return false end
+	local id = tonumber(link:match("item:(%d+)") or "")
+	if not id then return false end
+	-- one click can pass through both hooks; open once
+	local now = GetTime()
+	if id == lastAltID and lastAltTime == now then return true end
+	lastAltID, lastAltTime = id, now
+	ns.Log("alt-click item " .. id)
+	ForeverDB.Open("item", id)
+	return true
+end
+
+local function HookAltClick()
+	if HandleModifiedItemClick then
+		hooksecurefunc("HandleModifiedItemClick", function(link)
+			ns.SafeCall("alt-click", OpenItemFromLink, link)
+		end)
+	else
+		ns.Log("HandleModifiedItemClick missing: no alt-click on item buttons")
+	end
+	if SetItemRef then
+		hooksecurefunc("SetItemRef", function(link)
+			if ns.SafeCall("alt-click link", OpenItemFromLink, link) and ItemRefTooltip and ItemRefTooltip:IsShown() then
+				ItemRefTooltip:Hide() -- the link's own tooltip popped up too; the page replaces it
+			end
+		end)
+	end
+end
+
+---------------------------------------------------------------------------
 -- Creature tooltips: the best drops
 ---------------------------------------------------------------------------
 local function OnUnitTooltip(tooltip)
@@ -199,6 +241,7 @@ local function BuildPanel()
 	Check("minimapButton", "Minimap button", "The round button on the minimap: click opens the database, right-click opens the menu.",
 		I.UpdateMinimapButton)
 	Check("unitMenu", "Show in ForeverDB in portrait menus", "Right-click a creature's target or focus portrait to open its page.")
+	Check("altClickItem", "Alt-click an item to open it", "Alt-click an item in your bags, the bank, loot, a vendor or a chat link to open its ForeverDB page.")
 	Check("dropTooltip", "Drops in creature tooltips", "Adds a creature's most likely drops to its tooltip.")
 
 	local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -222,6 +265,7 @@ end
 function ns.OnLogin()
 	ns.SafeCall("options panel", BuildPanel)
 	ns.SafeCall("minimap button", I.UpdateMinimapButton)
+	ns.SafeCall("alt-click hooks", HookAltClick)
 
 	local compartment = rawget(_G, "AddonCompartmentFrame")
 	if compartment and compartment.RegisterAddon then
