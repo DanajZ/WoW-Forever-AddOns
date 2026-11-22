@@ -1,6 +1,7 @@
 local _, ns = ...
 
--- Health text on the player frame and on nameplates
+-- Health text on the player, target and target of target frames, and on
+-- nameplates
 --
 -- Both can show only while the unit is below full health ("only when hurt").
 -- Health can be secret to addon code, so it can't be compared to the max;
@@ -10,10 +11,15 @@ local _, ns = ...
 --
 -- Player frame: our own font strings over the player health bar. With both
 -- shown, the current value sits at the left end and the percent at the right
--- (the same order as nameplates and the XP strip above it); with one, it's
--- centered ("85%" or "1,234 / 1,450"). Same font (TextStatusBarText) and
+-- (the same order as nameplates and the XP strip above it), and at full health
+-- the total, centered, while the mouse is over the bar; with one, it's centered ("85%" or "1,234"). Same font (TextStatusBarText) and
 -- anchors as Blizzard's HealthBarText/LeftText/RightText, which we fade out
--- while ours show so the two never overlap.
+-- while ours show so the two never overlap. With both on, the layout is the
+-- same as the target frames below.
+--
+-- Target and target of target frames: the same strings, laid out like the
+-- nameplates (value at the left, percent at the right) below full health and
+-- the total health centered at full health.
 --
 -- We don't set Blizzard's showPercentage/showNumeric fields on the bar: those
 -- would be addon-tainted, and Blizzard's text code does math on health values
@@ -37,55 +43,25 @@ local M = {
 	defaults = {
 		percent = false,
 		value = false,
-		onlyHurt = false, -- only while you're below full health
 	},
 	HelpLines = {
 		"/fui health percent [on | off]  (your health % on the player frame; no on/off toggles)",
 		"/fui health value [on | off]  (your health numbers on the player frame)",
 		"/fui plates percent [on | off]  (health % on nameplates)",
 		"/fui plates value [on | off]  (health numbers on nameplates)",
-		"/fui health hurt [on | off]  |  /fui plates hurt [on | off]  (only below full health)",
+		"/fui plates hurt [on | off]  (nameplate health text only below full health)",
 		"/fui plates name [on | off]  (hide enemy names below full health while health text is on)",
+		"/fui target [on | off]  |  /fui tot [on | off]  (health text on the target / target of target frame)",
 	},
 }
 ns.HealthText = M
 
 local db
-local holder, centerText, leftText, rightText
-local hooked = false
-local blizzFaded = false
-local stats = { updates = 0, secret = false, lastText = "" }
+local alphaErrors = 0
 
 local function Accessible(v)
 	if canaccessvalue then return canaccessvalue(v) end
 	return true
-end
-
-local function HealthBar()
-	if PlayerFrame_GetHealthBar then
-		local ok, bar = pcall(PlayerFrame_GetHealthBar)
-		if ok and bar then return bar end
-	end
-	local content = PlayerFrame and PlayerFrame.PlayerFrameContent
-	local main = content and content.PlayerFrameContentMain
-	local container = main and main.HealthBarsContainer
-	return container and container.HealthBar
-end
-
--- Blizzard's own text strings live on the bar's container.
-local function BlizzardTexts()
-	local bar = HealthBar()
-	local container = bar and bar:GetParent()
-	if not container then return {} end
-	return { container.HealthBarText, container.LeftText, container.RightText }
-end
-
-local function SetBlizzardFaded(fade)
-	if fade == blizzFaded then return end
-	for _, fs in pairs(BlizzardTexts()) do
-		pcall(fs.SetAlpha, fs, fade and 0 or 1)
-	end
-	blizzFaded = fade
 end
 
 -- 1 while the unit is below full health, 0 at full; the result may be
@@ -129,8 +105,22 @@ local function FullAlpha(unit)
 	return UnitHealthPercent(unit, false, fullCurve)
 end
 
-local function FormatValue(v)
+-- Records a failed alpha lookup and returns the fallback (1 = shown).
+local function SafeAlpha(fn, unit, where)
+	local ok, v = pcall(fn, unit)
+	if ok then return v end
+	alphaErrors = alphaErrors + 1
+	ns.SetError(where, v)
+	return 1
+end
+
+local function BreakUp(v)
 	return BreakUpLargeNumbers and BreakUpLargeNumbers(v) or tostring(v)
+end
+
+local function Abbreviate(v)
+	if AbbreviateLargeNumbers then return AbbreviateLargeNumbers(v) end -- what Blizzard's plates use
+	return BreakUp(v)
 end
 
 -- Sets fs to the bar's health percent. Plain values use Blizzard's rounding
@@ -140,7 +130,6 @@ local function SetPercent(fs, unit, value, maxValue)
 		fs:SetText(math.ceil(value / maxValue * 100) .. "%")
 		return
 	end
-	stats.secret = true
 	if UnitHealthPercent and CurveConstants and CurveConstants.ScaleTo100 then
 		local pct = UnitHealthPercent(unit, true, CurveConstants.ScaleTo100)
 		fs:SetFormattedText("%.0f%%", pct)
@@ -149,92 +138,295 @@ local function SetPercent(fs, unit, value, maxValue)
 	end
 end
 
-local function Update()
-	if not holder then return end
-	stats.updates = stats.updates + 1
-	local active = db.percent or db.value
-	SetBlizzardFaded(active)
-	local bar = HealthBar()
-	if not (active and bar and bar:IsVisible()) then
+---------------------------------------------------------------------------
+-- Unit frame bar text (player, target, target of target)
+---------------------------------------------------------------------------
+-- One object per health bar: our own strings over the bar, Blizzard's text
+-- on it faded out while ours show. spec fields:
+--   name        label for errors and debug
+--   GetBar()    the StatusBar (nil if not there)
+--   unit        fallback when the bar has no .unit
+--   Mode()      "off" | "both" (value left, percent right) | "percent" |
+--               "value" (centered) | "full" (value left and percent right
+--               below full health, the total centered at full health)
+--   onBar       anchor to the bar itself rather than its container
+--   rightInset  the RIGHT anchor's x offset (Blizzard's RightText offset)
+--   Format      number formatter
+--   totalOnHover  in "full" mode, show the total at full health only while
+--               the mouse is over the bar
+local barTexts = {}
+
+local function BlizzardTexts(bar)
+	local list = {}
+	for _, k in ipairs({ "TextString", "LeftText", "RightText" }) do
+		if bar[k] then list[#list + 1] = bar[k] end
+	end
+	return list
+end
+
+local function SetBlizzardFaded(o, bar, fade)
+	if fade == o.blizzFaded then return end
+	for _, fs in ipairs(BlizzardTexts(bar)) do
+		pcall(fs.SetAlpha, fs, fade and 0 or 1)
+	end
+	o.blizzFaded = fade
+end
+
+local function UpdateBarText(o)
+	local bar = o.GetBar()
+	if not (o.holder and bar) then return end
+	o.updates = o.updates + 1
+	local mode = o.Mode()
+	SetBlizzardFaded(o, bar, mode ~= "off")
+	local holder = o.holder
+	if mode == "off" or not bar:IsVisible() then
 		holder:Hide()
 		return
 	end
 
 	local value = bar:GetValue()
 	local _, maxValue = bar:GetMinMaxValues()
-	local unit = bar.unit or "player"
-	if Accessible(maxValue) and (maxValue or 0) <= 0 then
+	local unit = bar.unit or o.unit
+	o.secret = not (Accessible(value) and Accessible(maxValue))
+	-- No max yet, or dead (Blizzard shows its DEAD text).
+	if (Accessible(maxValue) and (maxValue or 0) <= 0) or (Accessible(value) and (value or 0) <= 0) then
 		holder:Hide()
 		return
 	end
-	stats.secret = not (Accessible(value) and Accessible(maxValue))
 
-	centerText:SetText("")
-	leftText:SetText("")
-	rightText:SetText("")
-	if db.percent and db.value then
-		leftText:SetText(FormatValue(value))
-		SetPercent(rightText, unit, value, maxValue)
-	elseif db.percent then
-		SetPercent(centerText, unit, value, maxValue)
-	else
-		centerText:SetFormattedText("%s / %s", FormatValue(value), FormatValue(maxValue))
-	end
-	if db.onlyHurt then
-		holder:SetAlpha(HurtAlpha(unit))
-	else
-		holder:SetAlpha(1)
+	local fmt = o.Format
+	local center, left, right = o.center, o.left, o.right
+	center:SetText("")
+	left:SetText("")
+	right:SetText("")
+	center:SetAlpha(1)
+	left:SetAlpha(1)
+	right:SetAlpha(1)
+
+	if mode == "percent" then
+		SetPercent(center, unit, value, maxValue)
+	elseif mode == "value" then
+		center:SetText(fmt(value))
+	elseif mode == "full" then
+		left:SetText(fmt(value))
+		SetPercent(right, unit, value, maxValue)
+		center:SetText(fmt(maxValue))
+		local hurt = SafeAlpha(HurtAlpha, unit, o.name .. " alpha")
+		left:SetAlpha(hurt)
+		right:SetAlpha(hurt)
+		if o.totalOnHover and not o.hovered then
+			center:SetAlpha(0)
+		else
+			center:SetAlpha(SafeAlpha(FullAlpha, unit, o.name .. " alpha"))
+		end
 	end
 	holder:Show()
 end
 
-local function SafeUpdate()
-	ns.Try("healthText update", Update)
+local function SafeUpdateBarText(o)
+	ns.Try(o.name .. " update", UpdateBarText, o)
 end
 
-local function Build()
-	if holder then return true end
-	local bar = HealthBar()
-	local container = bar and bar:GetParent()
-	if not container then return false end
+-- Builds the strings once the bar exists; returns true when built.
+local function BuildBarText(o)
+	if o.holder then return true end
+	local bar = o.GetBar()
+	if not bar then return false end
+	local anchor = o.onBar and bar or bar:GetParent()
+	if not anchor then return false end
 
-	holder = CreateFrame("Frame", nil, container)
-	holder:SetAllPoints(container)
-	holder:SetFrameLevel(container:GetFrameLevel() + 3) -- over the heal prediction and absorb bars
+	local holder = CreateFrame("Frame", nil, anchor)
+	holder:SetAllPoints(anchor)
+	holder:SetFrameLevel(bar:GetFrameLevel() + 3) -- over the heal prediction and absorb bars
 	local font = TextStatusBarText and "TextStatusBarText" or "GameFontHighlightSmall"
-	centerText = holder:CreateFontString(nil, "OVERLAY", font)
-	centerText:SetPoint("CENTER", 0, 0)
-	leftText = holder:CreateFontString(nil, "OVERLAY", font)
-	leftText:SetPoint("LEFT", 2, 0)
-	rightText = holder:CreateFontString(nil, "OVERLAY", font)
-	rightText:SetPoint("RIGHT", -2, 0)
+	o.center = holder:CreateFontString(nil, "OVERLAY", font)
+	o.center:SetPoint("CENTER", 0, 0)
+	o.left = holder:CreateFontString(nil, "OVERLAY", font)
+	o.left:SetPoint("LEFT", 2, 0)
+	o.right = holder:CreateFontString(nil, "OVERLAY", font)
+	o.right:SetPoint("RIGHT", o.rightInset or -2, 0)
 	holder:Hide()
+	o.holder = holder
 
-	if not hooked then
-		bar:HookScript("OnValueChanged", SafeUpdate)
-		bar:HookScript("OnMinMaxChanged", SafeUpdate)
-		bar:HookScript("OnShow", SafeUpdate)
-		bar:HookScript("OnHide", SafeUpdate)
-		hooked = true
+	local function Update() SafeUpdateBarText(o) end
+	bar:HookScript("OnValueChanged", Update)
+	bar:HookScript("OnMinMaxChanged", Update)
+	bar:HookScript("OnShow", Update)
+	bar:HookScript("OnHide", function()
+		o.hovered = false
+		Update()
+	end)
+	if o.totalOnHover then
+		bar:HookScript("OnEnter", function()
+			o.hovered = true
+			Update()
+		end)
+		bar:HookScript("OnLeave", function()
+			o.hovered = false
+			Update()
+		end)
 	end
 	return true
 end
 
+local function NewBarText(spec)
+	spec.updates = 0
+	spec.blizzFaded = false
+	spec.Format = spec.Format or BreakUp
+	barTexts[#barTexts + 1] = spec
+	return spec
+end
+
+local function BarTextDebug(o)
+	local bar = o.GetBar()
+	local h = o.holder
+	local alpha = "-"
+	if h then alpha = Accessible(h:GetAlpha()) and ("%.2f"):format(h:GetAlpha()) or "secret" end
+	ns.Msg(("%s: mode=%s built=%s shown=%s alpha=%s hovered=%s blizzFaded=%s updates=%d secret=%s"):format(
+		o.name, o.Mode(), tostring(h ~= nil), tostring(h and h:IsShown() or false), alpha, tostring(o.hovered),
+		tostring(o.blizzFaded), o.updates, tostring(o.secret)))
+	if bar then
+		ns.Msg(("  bar unit=%s visible=%s"):format(tostring(bar.unit), tostring(bar:IsVisible())))
+	else
+		ns.Msg("  health bar not found")
+	end
+end
+
+---------------------------------------------------------------------------
+-- Player frame
+---------------------------------------------------------------------------
+local function PlayerHealthBar()
+	if PlayerFrame_GetHealthBar then
+		local ok, bar = pcall(PlayerFrame_GetHealthBar)
+		if ok and bar then return bar end
+	end
+	local content = PlayerFrame and PlayerFrame.PlayerFrameContent
+	local main = content and content.PlayerFrameContentMain
+	local container = main and main.HealthBarsContainer
+	return container and container.HealthBar
+end
+
+local playerText = NewBarText({
+	name = "healthText",
+	unit = "player",
+	totalOnHover = true,
+	GetBar = PlayerHealthBar,
+	Mode = function()
+		if not db then return "off" end
+		if db.percent and db.value then return "full" end
+		if db.percent then return "percent" end
+		if db.value then return "value" end
+		return "off"
+	end,
+})
+
 function M.OnLogin(saved)
 	db = saved
-	if not Build() then
+	if not BuildBarText(playerText) then
 		ns.SetError("healthText", "player health bar not found")
 		return
 	end
 	local ev = CreateFrame("Frame")
 	ev:RegisterEvent("PLAYER_ENTERING_WORLD")
-	ev:SetScript("OnEvent", SafeUpdate)
-	SafeUpdate()
+	ev:SetScript("OnEvent", function() SafeUpdateBarText(playerText) end)
+	SafeUpdateBarText(playerText)
 end
 
 function M.OnSettingChanged(saved)
 	db = saved
-	SafeUpdate()
+	SafeUpdateBarText(playerText)
+end
+
+---------------------------------------------------------------------------
+-- Target and target of target frames
+---------------------------------------------------------------------------
+local T = {
+	key = "targetHealth",
+	title = "Target health text",
+	defaults = {
+		target = true, -- value and percent on the target frame
+		tot = true, -- the same on the target of target frame
+	},
+}
+ns.TargetHealth = T
+
+local tdb
+
+local function TargetHealthBar()
+	local content = TargetFrame and TargetFrame.TargetFrameContent
+	local main = content and content.TargetFrameContentMain
+	local container = main and main.HealthBarsContainer
+	return container and container.HealthBar
+end
+
+local function ToTHealthBar()
+	local tot = (TargetFrame and TargetFrame.totFrame) or TargetFrameToT
+	return tot and tot.HealthBar
+end
+
+local targetText = NewBarText({
+	name = "targetHealth",
+	unit = "target",
+	GetBar = TargetHealthBar,
+	Mode = function() return (tdb and tdb.target) and "full" or "off" end,
+	rightInset = -5, -- Blizzard's RightText offset on this bar
+})
+
+local totText = NewBarText({
+	name = "totHealth",
+	unit = "targettarget",
+	GetBar = ToTHealthBar,
+	Mode = function() return (tdb and tdb.tot) and "full" or "off" end,
+	onBar = true, -- the bar's parent is the whole ToT frame
+	Format = Abbreviate, -- the bar is only 70 wide
+})
+
+local function UpdateTargetTexts()
+	SafeUpdateBarText(targetText)
+	SafeUpdateBarText(totText)
+end
+
+function T.OnLogin(saved)
+	tdb = saved
+	if not BuildBarText(targetText) then ns.SetError("targetHealth", "target health bar not found") end
+	if not BuildBarText(totText) then ns.SetError("totHealth", "target of target health bar not found") end
+	local ev = CreateFrame("Frame")
+	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "UNIT_TARGET" }) do
+		pcall(ev.RegisterEvent, ev, e)
+	end
+	ev:SetScript("OnEvent", function(_, event, unit)
+		if event == "UNIT_TARGET" and unit ~= "target" then return end
+		-- Let Blizzard fill the bars for the new unit first.
+		C_Timer.After(0, UpdateTargetTexts)
+	end)
+	UpdateTargetTexts()
+end
+
+function T.OnSettingChanged(saved)
+	tdb = saved
+	UpdateTargetTexts()
+end
+
+function T.Slash(saved, msg)
+	local which, rest = msg:match("^(%a+)%s*(%S*)$")
+	if which ~= "target" and which ~= "tot" then return false end
+	local v
+	if rest == "on" then v = true elseif rest == "off" then v = false elseif rest == "" then v = not saved[which] end
+	if v == nil then
+		ns.Msg("/fui target [on | off]  |  /fui tot [on | off]")
+		return true
+	end
+	saved[which] = v
+	ns.SettingChanged(T)
+	ns.Msg(("%s frame health text %s."):format(which == "target" and "target" or "target of target",
+		v and "on" or "off"))
+	if ns.RefreshOptions then ns.RefreshOptions() end
+	return true
+end
+
+function T.Debug()
+	BarTextDebug(targetText)
+	BarTextDebug(totText)
 end
 
 ---------------------------------------------------------------------------
@@ -261,7 +453,7 @@ ns.PlateHealth = P
 -- alpha 0. Other layouts (name above the bar, ...) only get the alpha changes.
 
 local pdb
-local plateStats = { updates = 0, errors = 0, overlays = 0, swapped = 0 }
+local plateStats = { updates = 0, overlays = 0 }
 local overlays = setmetatable({}, { __mode = "k" }) -- [healthBar] = our strings for that plate
 local swappedBars = {} -- [healthBar] = true while our overlay replaces Blizzard's text
 
@@ -277,15 +469,6 @@ end
 
 local function HealthTextOn()
 	return P.Get("percent") or P.Get("value")
-end
-
--- Records a failed alpha lookup and returns the fallback (1 = shown).
-local function SafeAlpha(fn, unit, where)
-	local ok, v = pcall(fn, unit)
-	if ok then return v end
-	plateStats.errors = plateStats.errors + 1
-	ns.SetError(where, v)
-	return 1
 end
 
 local function SetAlphas(alpha, ...)
@@ -347,9 +530,7 @@ local function GetOverlay(bar, container)
 end
 
 local function PlateValueText(unit)
-	local v = UnitHealth(unit)
-	if AbbreviateLargeNumbers then return AbbreviateLargeNumbers(v) end -- what Blizzard's plates use
-	return BreakUpLargeNumbers and BreakUpLargeNumbers(v) or tostring(v)
+	return Abbreviate(UnitHealth(unit))
 end
 
 local function SetPlatePercent(fs, unit)
@@ -557,7 +738,7 @@ function M.Slash(saved, msg)
 	local target, kind, rest = msg:match("^(%a+)%s+(%a+)%s*(%S*)$")
 	if not target then target = msg:match("^(%a+)$") end
 	if target ~= "health" and target ~= "plates" then return false end
-	local known = kind == "percent" or kind == "value" or kind == "hurt" or (kind == "name" and target == "plates")
+	local known = kind == "percent" or kind == "value" or ((kind == "hurt" or kind == "name") and target == "plates")
 	if not known then
 		for _, line in ipairs(M.HelpLines) do ns.Msg(line) end
 		return true
@@ -574,7 +755,7 @@ function M.Slash(saved, msg)
 		ns.SettingChanged(P)
 		ns.Msg("nameplate names " .. (v and "hidden below full health." or "always shown."))
 	elseif kind == "hurt" then
-		local mod = target == "health" and M or P
+		local mod = P
 		local t = ns.db[mod.key]
 		local v = ParseSwitch(rest, t.onlyHurt)
 		if v == nil then
@@ -583,8 +764,7 @@ function M.Slash(saved, msg)
 		end
 		t.onlyHurt = v
 		ns.SettingChanged(mod)
-		ns.Msg(("%s health text: %s."):format(target == "health" and "player frame" or "nameplate",
-			v and "only below full health" or "always"))
+		ns.Msg(("nameplate health text: %s."):format(v and "only below full health" or "always"))
 	elseif target == "health" then
 		db = saved
 		local v = ParseSwitch(rest, db[kind])
@@ -610,18 +790,10 @@ function M.Slash(saved, msg)
 end
 
 function M.Debug(saved)
-	local bar = HealthBar()
-	ns.Msg(("onlyHurt=%s alpha=%s"):format(tostring(saved.onlyHurt),
-		holder and (Accessible(holder:GetAlpha()) and ("%.2f"):format(holder:GetAlpha()) or "secret") or "-"))
-	ns.Msg(("percent=%s value=%s built=%s hooked=%s shown=%s blizzFaded=%s updates=%d secret=%s"):format(
-		tostring(saved.percent), tostring(saved.value), tostring(holder ~= nil), tostring(hooked),
-		tostring(holder and holder:IsShown() or false), tostring(blizzFaded), stats.updates, tostring(stats.secret)))
-	if bar then
-		ns.Msg(("bar unit=%s visible=%s canaccessvalue=%s UnitHealthPercent=%s"):format(tostring(bar.unit),
-			tostring(bar:IsVisible()), tostring(canaccessvalue ~= nil), tostring(UnitHealthPercent ~= nil)))
-	else
-		ns.Msg("player health bar not found")
-	end
+	ns.Msg(("percent=%s value=%s canaccessvalue=%s UnitHealthPercent=%s"):format(tostring(saved.percent),
+		tostring(saved.value), tostring(canaccessvalue ~= nil),
+		tostring(UnitHealthPercent ~= nil)))
+	BarTextDebug(playerText)
 end
 
 function P.Debug(saved)
@@ -630,7 +802,7 @@ function P.Debug(saved)
 	ns.Msg(("onlyHurt=%s hideName=%s hurtCurve=%s fullCurve=%s"):format(tostring(saved.onlyHurt),
 		tostring(saved.hideName), tostring(hurtCurve ~= nil), tostring(fullCurve ~= nil)))
 	ns.Msg(("plateUpdates=%d alphaErrors=%d overlays=%d swappedNow=%d"):format(plateStats.updates,
-		plateStats.errors, plateStats.overlays, swapped))
+		alphaErrors, plateStats.overlays, swapped))
 	-- Your target's plate, if any: which layout it got and why.
 	local bar, container, name = PlateParts("target")
 	if bar and name then
@@ -652,3 +824,4 @@ end
 
 ns.RegisterModule(M)
 ns.RegisterModule(P)
+ns.RegisterModule(T)
