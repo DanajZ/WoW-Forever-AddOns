@@ -14,7 +14,10 @@ local _, ns = ...
 -- click it, then click the item. Secure buttons can't be shown, hidden or
 -- moved in combat, so it's parented to UIParent (never to the bag window,
 -- which would make the bag window protected too), placed in the bag window's
--- title bar out of combat, and hidden for the duration of combat.
+-- title bar out of combat, and hidden and unanchored for the duration of
+-- combat (anchored, it would make the bag window protected; see
+-- DetachDisenchant). During combat a greyed-out, unclickable copy that isn't
+-- secure takes its place.
 
 local DISENCHANT = 13262
 
@@ -38,6 +41,7 @@ ns.BagWindow = M
 local db
 local hooked = false
 local deButton
+local deGhost -- unclickable stand-in shown during combat
 local dePending = false
 local stats = { anchors = 0 }
 local moving -- the bag window being dragged right now
@@ -193,17 +197,12 @@ local function AfterUpdateSearchBox(frame)
 	ApplySearchShift()
 end
 
-local function CreateDisenchantButton()
-	local b = CreateFrame("Button", "ForeverUIDisenchantButton", UIParent, "SecureActionButtonTemplate")
+-- Same art as the client's action buttons (ActionButtonTemplate): background
+-- slot, masked icon, IconFrame border, and (if clickable) Down / Mouseover.
+local function AddButtonArt(b, clickable)
 	b:SetSize(22, 22)
-	b:RegisterForClicks("AnyUp", "AnyDown")
-	b:SetAttribute("type", "spell")
-	b:SetAttribute("spell", DISENCHANT)
-	b:SetAttribute("useOnKeyDown", false)
 	b:SetFrameStrata("HIGH")
 
-	-- Same art as the client's action buttons (ActionButtonTemplate):
-	-- background slot, masked icon, IconFrame border, Down / Mouseover states.
 	local bg = b:CreateTexture(nil, "BACKGROUND", nil, -1)
 	bg:SetAtlas("UI-HUD-ActionBar-IconFrame-Background")
 	bg:SetAllPoints()
@@ -223,8 +222,24 @@ local function CreateDisenchantButton()
 	end
 
 	b:SetNormalAtlas("UI-HUD-ActionBar-IconFrame")
-	b:SetPushedAtlas("UI-HUD-ActionBar-IconFrame-Down")
-	b:SetHighlightAtlas("UI-HUD-ActionBar-IconFrame-Mouseover")
+	if clickable then
+		b:SetPushedAtlas("UI-HUD-ActionBar-IconFrame-Down")
+		b:SetHighlightAtlas("UI-HUD-ActionBar-IconFrame-Mouseover")
+	else
+		-- Like an action button whose spell can't be used right now.
+		icon:SetDesaturated(true)
+		icon:SetVertexColor(0.6, 0.6, 0.6)
+	end
+	b:Hide()
+end
+
+local function CreateDisenchantButton()
+	local b = CreateFrame("Button", "ForeverUIDisenchantButton", UIParent, "SecureActionButtonTemplate")
+	b:RegisterForClicks("AnyUp", "AnyDown")
+	b:SetAttribute("type", "spell")
+	b:SetAttribute("spell", DISENCHANT)
+	b:SetAttribute("useOnKeyDown", false)
+	AddButtonArt(b, true)
 
 	-- Lit while the cursor is waiting for you to pick an item, like an
 	-- action button whose spell is being cast.
@@ -241,7 +256,27 @@ local function CreateDisenchantButton()
 		GameTooltip:Show()
 	end)
 	b:HookScript("OnLeave", GameTooltip_Hide)
-	b:Hide()
+	return b
+end
+
+-- Stand-in shown in the same spot during combat, when the secure button
+-- can't be shown or anchored. It isn't secure, so anchoring it to the search
+-- box doesn't protect the bag window, and it does nothing when clicked.
+local function CreateDisenchantGhost()
+	local b = CreateFrame("Button", "ForeverUIDisenchantGhost", UIParent)
+	AddButtonArt(b, false)
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+		GameTooltip:SetSpellByID(DISENCHANT)
+		local text = "Usable again when combat ends."
+		if GameTooltip_AddErrorLine then
+			GameTooltip_AddErrorLine(GameTooltip, text, true)
+		else
+			GameTooltip:AddLine(text, 1, 0.13, 0.13, true)
+		end
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", GameTooltip_Hide)
 	return b
 end
 
@@ -287,38 +322,60 @@ local function CenterOffset(target, box, size)
 	return offset
 end
 
+-- Hides the button and lets go of its anchor. A secure frame anchored to the
+-- search box makes the box, and the bag window it hangs off, protected in
+-- combat (even while the button is hidden). Our size/position hooks on the
+-- bag window then get blocked mid-way ("Interface action failed because of
+-- an AddOn") and the window is left half laid out. Only call out of combat.
+local function DetachDisenchant()
+	deButton:Hide()
+	deButton:ClearAllPoints()
+end
+
+-- Match the bag window's scale, and sit centered between the portrait (bag
+-- icon, top left) and the search box's left border.
+local function PlaceButton(b, target, box)
+	local size = DisenchantSize()
+	b:SetScale(target:GetEffectiveScale() / UIParent:GetEffectiveScale())
+	SizeDisenchantButton(b, size)
+	b:ClearAllPoints()
+	b:SetPoint("RIGHT", box, "LEFT", -CenterOffset(target, box, size), 0)
+	b:Show()
+end
+
+-- inCombat: set from PLAYER_REGEN_DISABLED, where InCombatLockdown() is
+-- still false but we already want the combat look.
+local inCombat = false
+
 function UpdateDisenchant()
 	if not deButton then return end
-	if InCombatLockdown() then
+	local target = DisenchantTarget()
+	local box = BagItemSearchBox
+	local want = target and WantDisenchant() and box and box:IsShown() and box.anchorBag == target
+
+	if inCombat or InCombatLockdown() then
+		-- The secure button was detached when combat started; show the
+		-- stand-in instead.
 		dePending = true
+		if want then PlaceButton(deGhost, target, box) else deGhost:Hide() end
 		return
 	end
 	dePending = false
-	local target = DisenchantTarget()
-	local box = BagItemSearchBox
-	if not (target and WantDisenchant() and box and box:IsShown() and box.anchorBag == target) then
-		deButton:Hide()
-		return
-	end
-	-- Match the bag window's scale, and sit centered between the portrait
-	-- (bag icon, top left) and the search box's left border.
-	local size = DisenchantSize()
-	deButton:SetScale(target:GetEffectiveScale() / UIParent:GetEffectiveScale())
-	SizeDisenchantButton(deButton, size)
-	deButton:ClearAllPoints()
-	deButton:SetPoint("RIGHT", box, "LEFT", -CenterOffset(target, box, size), 0)
-	deButton:Show()
+	deGhost:Hide()
+	if want then PlaceButton(deButton, target, box) else DetachDisenchant() end
 end
 
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_REGEN_DISABLED" then
-		-- Last moment we're allowed to hide a secure button.
-		if deButton and deButton:IsShown() then
-			deButton:Hide()
-			dePending = true
+		-- Last moment we're allowed to hide (and unanchor) a secure button.
+		inCombat = true
+		if deButton then
+			DetachDisenchant()
+			ns.Try("disenchant", UpdateDisenchant)
 		end
 	elseif event == "PLAYER_REGEN_ENABLED" then
+		inCombat = false
 		if dePending then ns.Try("disenchant", UpdateDisenchant) end
 	elseif event == "CURRENT_SPELL_CAST_CHANGED" then
 		UpdateTargeting()
@@ -351,6 +408,7 @@ function M.OnLogin(savedDB)
 	end
 
 	deButton = CreateDisenchantButton()
+	deGhost = CreateDisenchantGhost()
 	for _, f in ipairs({ ContainerFrameCombinedBags, ContainerFrame1 }) do
 		if f and f.UpdateSearchBox then
 			hooksecurefunc(f, "UpdateSearchBox", function(self)
@@ -401,9 +459,14 @@ function M.Debug(savedDB)
 	for i, f in ipairs(BagsShown()) do
 		ns.Msg(("  %d. %s scale %.2f"):format(i, f:GetName() or "?", f:GetScale()))
 	end
-	ns.Msg(("disenchant: option %s | size %d | known: %s | button shown: %s | waiting for combat to end: %s"):format(
+	ns.Msg(("disenchant: option %s | size %d | known: %s | button shown: %s | anchored: %s | combat stand-in shown: %s | waiting for combat to end: %s"):format(
 		tostring(savedDB.disenchant), savedDB.disenchantSize, tostring(KnowsDisenchant()),
-		tostring(deButton and deButton:IsShown()), tostring(dePending)))
+		tostring(deButton and deButton:IsShown()), tostring(deButton and deButton:GetNumPoints() > 0),
+		tostring(deGhost and deGhost:IsShown()), tostring(dePending)))
+	if ContainerFrameCombinedBags and ContainerFrameCombinedBags.IsProtected then
+		local p, explicit = ContainerFrameCombinedBags:IsProtected()
+		ns.Msg(("combined bag window protected: %s (explicit %s)"):format(tostring(p), tostring(explicit)))
+	end
 	local box = BagItemSearchBox
 	ns.Msg(("search box: on %s | base x %s, width %s | now width %.0f"):format(
 		box and box.anchorBag and box.anchorBag:GetName() or "nothing",
