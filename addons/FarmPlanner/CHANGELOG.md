@@ -1,5 +1,6 @@
 # FarmPlanner changelog
 
+- Data: drop rates refreshed from Everloot (as of 2026-11-23).
 - Faster map: farm areas are drawn as a few bars per row instead of one texture per grid cell, are built only when the map, plan or steps change (not on every zoom step or map open), and the overlay redraws at most once per frame.
 - The Farm Plan tab starts with "On the map": the plans you track, the farm area shown from the planner and ForeverDB's Mark on Map pins, and a Clear map marks button that hides all red farm areas (the route's steps and the planner's) and ForeverDB's pins; it then reads Show farm areas, and selecting a step also brings them back.
 - The mob & drop database is now ForeverDB, which FarmPlanner requires (`## Dependencies: ForeverDB`). `/farm db` opens ForeverDB; FarmPlanner's own database window and `Data/Database.lua` are gone.
