@@ -16,13 +16,15 @@ local CHILD_GAP = 14        -- extra space before a reagent's base reagents in t
 local MAX_BUTTONS = 11
 
 local frame
-local plan                  -- { title, icon, items = { { itemID, need } } }
-local entries = {}          -- plan.items expanded into base reagents (Planner.Expand)
+local plan                  -- { title, icon, items = { { itemID, need } }, count? } (Plans.lua)
+local entries = {}          -- plan.items times the amount, expanded into base reagents (Planner.Expand)
 local selected = 1
 local selectedItem          -- kept by item, since the expanded list changes with your bags
 local rankCache = {}
 local expanded = {}         -- [area] = true/false, per selected item
 local reagentButtons, headerPool, linePool, textPool = {}, {}, {}, {}
+local syncingAmount         -- set while Refresh puts the plan's amount into the box
+local routeTimer            -- rebuilds a saved plan's route once the amount stops changing
 
 ---------------------------------------------------------------------------
 -- Helpers
@@ -392,6 +394,11 @@ function UI.RefreshList()
 		end
 	end
 
+	if not entry.need and entry.depth == 0 then
+		Text("Set an amount at the bottom to see how many clears it takes and to give a saved plan a route.",
+			"GameFontDisableSmall")
+	end
+
 	if entry.craft then
 		local from = {}
 		for _, input in ipairs(entry.craft.inputs) do from[#from + 1] = ItemName(input.item) end
@@ -516,7 +523,8 @@ end
 
 function UI.Refresh()
 	if not (frame and frame:IsShown() and plan) then return end
-	entries = ns.SafeCall("expand", P.Expand, plan.items) or {}
+	UI.SyncAmount()
+	entries = ns.SafeCall("expand", P.Expand, ns.Plans.Roots(plan)) or {}
 	if #entries == 0 then return end
 	selected = 1
 	for i, e in ipairs(entries) do
@@ -552,6 +560,54 @@ function UI.Refresh()
 	RefreshSummary()
 	UI.UpdateSaveButton()
 	UI.RefreshList()
+end
+
+---------------------------------------------------------------------------
+-- Amount: how many crafts of a recipe, or how many of a single item to have
+---------------------------------------------------------------------------
+function UI.SyncAmount()
+	local box = frame.Amount
+	local recipe = ns.Plans.IsRecipe(plan)
+	frame.AmountLabel:SetText(recipe and "Crafts" or "Amount")
+	syncingAmount = true
+	box:SetMinMaxValues(recipe and 1 or 0, ns.MAX_COUNT)
+	if not box:HasFocus() then box:SetValue(plan.count or (recipe and 1 or 0)) end
+	syncingAmount = false
+end
+
+function UI.SetCount(value)
+	if syncingAmount or not plan then return end
+	value = (value and value > 0) and value or nil
+	if plan.count == value then return end
+	plan.count = value
+	local saved = plan.id and ns.db.plans[plan.id]
+	if saved then
+		saved.count = value
+		-- the route covers what is still short, so it follows the amount; wait for the typing to stop
+		if routeTimer then routeTimer:Cancel() end
+		routeTimer = C_Timer.NewTimer(0.6, function()
+			routeTimer = nil
+			ns.SafeCall("route", ns.Plans.BuildRoute, saved)
+		end)
+	end
+	UI.Refresh()
+end
+
+local function ShowAmountTooltip(owner)
+	if not plan then return end
+	GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+	if ns.Plans.IsRecipe(plan) then
+		GameTooltip_SetTitle(GameTooltip, "Crafts")
+		GameTooltip_AddNormalLine(GameTooltip, "How many times you want to craft " .. plan.title
+			.. ". The reagents needed are multiplied by it.", true)
+	else
+		GameTooltip_SetTitle(GameTooltip, "Amount")
+		GameTooltip_AddNormalLine(GameTooltip, "How many " .. plan.title .. " you want to have, counting what's "
+			.. "in your bags and bank. 0: no target, just where it drops.", true)
+	end
+	if plan.id then GameTooltip_AddNormalLine(GameTooltip, "The saved plan and its route follow it.", true) end
+	GameTooltip_AddInstructionLine(GameTooltip, "Mouse wheel: change by 1, shift: by 10")
+	GameTooltip:Show()
 end
 
 ---------------------------------------------------------------------------
@@ -673,9 +729,25 @@ local function BuildWindow()
 	end)
 	frame.SaveButton = save
 
+	-- the amount, placed like the craft count box left of the profession window's Create button
+	local amount = CreateFrame("EditBox", nil, frame, "NumericInputSpinnerTemplate")
+	amount:SetPoint("RIGHT", save, "LEFT", -30, 0)
+	amount.clampIfInputExceedsRange = true
+	amount:SetOnValueChangedCallback(function(_, value) UI.SetCount(value) end)
+	for _, region in ipairs({ amount, amount.MouseWheelCatcher }) do
+		if region then
+			region:HookScript("OnEnter", function() ShowAmountTooltip(amount) end)
+			region:HookScript("OnLeave", GameTooltip_Hide)
+		end
+	end
+	frame.Amount = amount
+	local amountLabel = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	amountLabel:SetPoint("RIGHT", amount, "LEFT", -34, 0)
+	frame.AmountLabel = amountLabel
+
 	local credit = frame:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	credit:SetPoint("BOTTOMLEFT", 12, 9)
-	credit:SetPoint("RIGHT", save, "LEFT", -8, 0)
+	credit:SetPoint("RIGHT", amountLabel, "LEFT", -12, 0)
 	credit:SetJustifyH("LEFT")
 	credit:SetWordWrap(false)
 	credit:SetText("Forever rates: Everloot (everloot.app, CC BY-SA 4.0) and your loot. Classic rates: CMaNGOS. Spawns: QuestieDB. Recipes: Forever game files.")
@@ -707,6 +779,13 @@ function UI.Show(newPlan)
 			if saved.title == newPlan.title then
 				newPlan.id, newPlan.pins = saved.id, saved.pins
 				saved.outputItemID = saved.outputItemID or newPlan.outputItemID
+				-- no amount asked for: keep the saved one; a new amount (/farm 20 <item>) updates the plan
+				if newPlan.count == nil then
+					newPlan.count = saved.count
+				elseif newPlan.count ~= saved.count then
+					saved.count = newPlan.count > 0 and newPlan.count or nil
+					ns.SafeCall("route", ns.Plans.BuildRoute, saved)
+				end
 			end
 		end
 	end
@@ -726,7 +805,7 @@ end
 -- Opens a saved plan; saving and pins then apply to it
 function UI.ShowSaved(saved)
 	UI.Show({ id = saved.id, title = saved.title, icon = saved.icon, outputItemID = saved.outputItemID,
-		items = saved.items, pins = saved.pins })
+		items = saved.items, pins = saved.pins, count = saved.count })
 end
 
 function UI.Toggle()
@@ -747,5 +826,5 @@ function UI.Describe()
 		ids[#ids + 1] = string.rep(">", e.depth) .. e.itemID .. (e.need and (" " .. e.have .. "/" .. e.need
 			.. (e.converted > 0 and (" conv " .. e.converted) or "") .. (e.crafts and (" craft " .. e.crafts) or "")) or "")
 	end
-	return plan.title .. " [" .. table.concat(ids, ", ") .. "], selected " .. tostring(selectedItem)
+	return plan.title .. " x" .. tostring(plan.count or "-") .. " [" .. table.concat(ids, ", ") .. "], selected " .. tostring(selectedItem)
 end
