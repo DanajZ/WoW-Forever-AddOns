@@ -1,8 +1,10 @@
 local _, ns = ...
 
 -- Saved plans and their routes.
---   ns.db.plans[id] = { id, title, icon, items = { { itemID, need } }, created, tracked,
+--   ns.db.plans[id] = { id, title, icon, items = { { itemID, need } }, count?, created, tracked,
 --                       pins = { [itemID] = area }, route = { stop, ... }, unsourced = { itemID, ... }, routeAt }
+--   items hold one craft's reagents (need = per craft), or a single item without need.
+--   count: how many crafts, or how many of the single item to have (0 / nil: no target).
 --   stop = { kind = "farm" | "buy", area, uiMap, x, y, label, npcID?, items = { itemID, ... } }
 -- A route covers what the plan still needs: vendor items become one "buy" stop per
 -- vendor, everything else is covered by as few farming zones as possible (greedy set
@@ -17,6 +19,26 @@ local MAX_CANDIDATES = 5
 local OTHER_CONTINENT = 50000     -- extra distance for a stop on another continent (a boat or flight away)
 local UNKNOWN_DISTANCE = 100000   -- a stop without coordinates (dungeons) goes last
 local FACTION_LETTER = { Alliance = "A", Horde = "H" }
+
+---------------------------------------------------------------------------
+-- Amount
+---------------------------------------------------------------------------
+-- A recipe plan's items carry a need per craft; a single item has none.
+function PL.IsRecipe(plan)
+	local first = plan.items and plan.items[1]
+	return first ~= nil and first.need ~= nil
+end
+
+-- The plan's items with the amount applied: what Planner.Expand starts from
+function PL.Roots(plan)
+	local count = tonumber(plan.count)
+	if not count or count < 1 then return plan.items end
+	local roots = {}
+	for i, it in ipairs(plan.items) do
+		roots[i] = { itemID = it.itemID, need = (it.need or 1) * count }
+	end
+	return roots
+end
 
 ---------------------------------------------------------------------------
 -- Saved plans
@@ -51,6 +73,7 @@ function PL.Save(plan)
 	end
 	saved.title, saved.icon, saved.outputItemID = plan.title, plan.icon, plan.outputItemID
 	saved.items = CopyTable(plan.items)
+	saved.count = plan.count
 	saved.pins = plan.pins or saved.pins or {}
 	saved.tracked = true
 	plan.id = saved.id
@@ -178,7 +201,7 @@ end
 -- What the plan still has to gather: items short that aren't being crafted from their reagents
 function PL.Needs(plan)
 	local needs = {}
-	for _, e in ipairs(P.Expand(plan.items)) do
+	for _, e in ipairs(P.Expand(PL.Roots(plan))) do
 		if e.need and (e.short or 0) > 0 and not e.crafts then needs[#needs + 1] = e end
 	end
 	return needs
@@ -306,7 +329,7 @@ end
 --   current                 index of the first step not done, or nil
 -- }
 function PL.State(plan)
-	local entries = P.Expand(plan.items)
+	local entries = P.Expand(PL.Roots(plan))
 	local byItem = {}
 	for _, e in ipairs(entries) do byItem[e.itemID] = e end
 

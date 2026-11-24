@@ -279,7 +279,8 @@ end
 ---------------------------------------------------------------------------
 local RECIPE_CLASS = 9
 
-function ns.PlanRecipe(recipeID)
+-- count: how many crafts (recipe) or how many of the item to have; nil keeps a saved plan's amount
+function ns.PlanRecipe(recipeID, count)
 	local ok, schematic = pcall(C_TradeSkillUI.GetRecipeSchematic, recipeID, false)
 	if not ok or not schematic then
 		ns.Print("couldn't read the reagents of recipe " .. tostring(recipeID) .. ".")
@@ -301,22 +302,22 @@ function ns.PlanRecipe(recipeID)
 	-- the crafted item's icon: the schematic's own icon field isn't a usable texture on this client
 	local output = schematic.outputItemID
 	ns.UI.Show({ title = schematic.name or ("Recipe " .. recipeID), outputItemID = output,
-		icon = output and C_Item.GetItemIconByID(output), items = items })
+		icon = output and C_Item.GetItemIconByID(output), items = items, count = count })
 end
 
-function ns.PlanItemOrRecipe(itemID)
+function ns.PlanItemOrRecipe(itemID, count)
 	local _, _, _, _, icon, classID = C_Item.GetItemInfoInstant(itemID)
 	if classID == RECIPE_CLASS then
 		local spellID = S.ItemField(itemID, "teachesSpell")
 		if not spellID and C_Item.GetItemSpell then spellID = select(2, C_Item.GetItemSpell(itemID)) end
 		if spellID then
-			ns.PlanRecipe(spellID)
+			ns.PlanRecipe(spellID, count)
 			return
 		end
 		ns.Print("couldn't tell which recipe that item teaches; planning the item itself.")
 	end
 	ns.UI.Show({ title = C_Item.GetItemNameByID(itemID) or ("Item " .. itemID), outputItemID = itemID, icon = icon,
-		items = { { itemID = itemID } } })
+		items = { { itemID = itemID } }, count = count })
 end
 
 function ns.PlanSelectedRecipe()
@@ -326,5 +327,12 @@ function ns.PlanSelectedRecipe()
 		ns.Print("open your profession window and select a recipe first.")
 		return
 	end
-	ns.PlanRecipe(info.recipeID)
+	-- the amount in the profession window's craft count box, when it's above 1
+	local count
+	local box = ProfessionsFrame.CraftingPage.CreateMultipleInputBox
+	if box and box:IsShown() and box.GetValue then
+		local ok, n = pcall(box.GetValue, box)
+		if ok and type(n) == "number" and n > 1 then count = n end
+	end
+	ns.PlanRecipe(info.recipeID, count)
 end

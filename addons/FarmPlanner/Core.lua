@@ -36,6 +36,8 @@ end
 ---------------------------------------------------------------------------
 -- Output, debug log and error capture
 ---------------------------------------------------------------------------
+ns.MAX_COUNT = 999  -- the amount box takes 3 digits
+
 local PREFIX = NORMAL_FONT_COLOR:WrapTextInColorCode("FarmPlanner:") .. " "
 local LOG_SIZE = 30
 ns.log = {}
@@ -84,6 +86,7 @@ end
 local HELP = {
 	"/farm  - open or close the planner",
 	"/farm <item>  - plan an item (shift-click a link, or type its id or exact name). A recipe plans its reagents.",
+	"/farm 20 <item>  or  /farm <item> x20  - plan an amount: 20 of the item, or 20 crafts of a recipe",
 	"/farm recipe  - plan the recipe selected in your profession window",
 	"/farm db [name]  - the mob & drop database, ForeverDB (optionally searching for a name)",
 	"/farm options  - the options panel",
@@ -161,7 +164,8 @@ SlashCmdList.FARMPLANNER = function(msg)
 		local list = ns.Plans.List()
 		if #list == 0 then ns.Print("no saved plans. Open one with /farm <item> and press Save & Track.") end
 		for i, plan in ipairs(list) do
-			ns.Print(("%d. %s%s, %d stops"):format(i, plan.title, plan.tracked and " (tracked)" or "", #(plan.route or {})))
+			local amount = (plan.count or 0) > 0 and (" x" .. plan.count) or ""
+			ns.Print(("%d. %s%s%s, %d stops"):format(i, plan.title, amount, plan.tracked and " (tracked)" or "", #(plan.route or {})))
 		end
 	elseif cmd:match("^plan %d+$") then
 		local plan = ns.Plans.List()[tonumber(cmd:match("%d+"))]
@@ -174,11 +178,16 @@ SlashCmdList.FARMPLANNER = function(msg)
 		ns.Print("objective tracker section " .. (ns.db.useTracker and "on" or "off; /reload to remove it"))
 		if ns.db.useTracker then ns.SafeCall("tracker", ns.Tracker.Init) end
 	else
-		local itemID = ns.ResolveItem(msg)
+		-- an amount: "20 <item>" or "<item> x20" (a lone number is an item id)
+		local text, count = strtrim(msg), nil
+		local n, rest = text:match("^(%d+)%s+(.+)$")
+		if not n then rest, n = text:match("^(.-)%s*[xX]%s*(%d+)$") end
+		if n and rest and rest ~= "" then text, count = rest, math.min(tonumber(n), ns.MAX_COUNT) end
+		local itemID = ns.ResolveItem(text)
 		if itemID then
-			ns.SafeCall("plan", ns.PlanItemOrRecipe, itemID)
+			ns.SafeCall("plan", ns.PlanItemOrRecipe, itemID, count)
 		else
-			ns.Print("unknown item '" .. strtrim(msg) .. "'. Shift-click its link, or use the item id. /farm help")
+			ns.Print("unknown item '" .. text .. "'. Shift-click its link, or use the item id. /farm help")
 		end
 	end
 end
