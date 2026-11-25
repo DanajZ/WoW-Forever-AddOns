@@ -1,5 +1,6 @@
 # FarmPlanner changelog
 
+- Set how much to farm: an amount box next to Save Plan (the profession window's craft count box) sets how many crafts of a recipe, or how many of a single item you want to have (bags and bank count; 0 = no target). Reagent needs, clears per zone, the tracker and a saved plan's route follow it, so a single item now gets a route too. Also `/farm 20 <item>` or `/farm <item> x20`, and Farm Reagents takes the craft count from the profession window.
 - Data: drop rates refreshed from Everloot (as of 2026-11-25).
 - Data: drop rates refreshed from Everloot (as of 2026-11-23).
 - Faster map: farm areas are drawn as a few bars per row instead of one texture per grid cell, are built only when the map, plan or steps change (not on every zoom step or map open), and the overlay redraws at most once per frame.
