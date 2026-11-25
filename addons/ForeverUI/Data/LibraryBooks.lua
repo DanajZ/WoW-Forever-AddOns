@@ -27,7 +27,7 @@ ns.LibraryBookData = {
 		{ item = 215820, quest = 79951, name = "Mummies: A Guide to the Unsavory Undead", level = 25, turnIn = { 211022, 211033 }, maps = { [1418] = { 567, 399 } } },
 		{ item = 215822, quest = 79952, name = "RwlRwlRwlRwl!", level = 25, turnIn = { 211022, 211033 }, maps = { [1445] = { 572, 208 } } },
 		{ item = 220345, quest = 81947, name = "Sanguine Sorcery", level = 50, turnIn = { 211022, 211033 }, maps = { [1435] = { 700, 510 } } },
-		{ item = 220346, quest = 81949, name = "Legends of the Tidesages", level = 50, turnIn = { 211022, 211033 }, maps = { [1446] = { 727, 478 } } },
+		{ item = 220346, quest = 81949, name = "Legends of the Tidesages", level = 50, turnIn = { 211022, 211033 }, maps = { [1446] = { 726, 478 } } },
 		{ item = 220348, quest = 81952, name = "Everyday Etiquette", level = 50, turnIn = { 211022, 211033 }, maps = { [1447] = { 207, 620 } } },
 		{ item = 220349, quest = 81953, name = "Stonewrought Design", level = 50, turnIn = { 211022, 211033 }, maps = { [1428] = { 290, 289 } } },
 		{ item = 220350, quest = 81954, name = "Venomous Journeys", level = 50, turnIn = { 211022, 211033 }, maps = { [1425] = { 360, 728 } } },

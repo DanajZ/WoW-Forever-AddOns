@@ -1,5 +1,6 @@
 # ForeverDB changelog
 
+- Data: Everloot drop rates and the ForeverDB_Data records refreshed (as of 2026-11-25).
 - Data: Everloot drop rates refreshed (as of 2026-11-23).
 - Quest items name their quest: a new "Given by quest" section lists quests that hand you the item to use (e.g. Kadrak's Flag → Horde Presence), and "Needed for" now also counts items a quest needs to complete an objective (CMaNGOS `ReqSourceId`, QuestieDB item objectives and related quests). `/fdb item` prints both.
 - Section tabs above every page with two or more sections (Sources, Sold by, Reagent for, ...), each with its row count: click one to jump to that section. The tab of the section you are reading is highlighted as you scroll.
