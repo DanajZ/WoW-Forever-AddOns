@@ -17,6 +17,7 @@ local DEFAULTS = {
 	mapTab = true,          -- the Farm Plan tab in the map's side panel
 	showFarmAreas = true,   -- the route's farm areas on the world map
 	minimapSpawns = true,   -- the route's farm spawns as dots on the minimap
+	minimapStep = true,     -- the route's next step on the minimap (on its edge when farther away)
 	markPlates = true,      -- nameplate marker on mobs that drop what tracked plans need
 	planTooltips = true,    -- plan drops in mob tooltips
 	-- dropTooltips, targetMenu, minimapButton, minimapAngle: moved to ForeverDB (ForeverDB.lua)
