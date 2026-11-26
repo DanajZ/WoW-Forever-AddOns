@@ -15,7 +15,6 @@ Modules\PlayerXP.lua
 Modules\HealthText.lua
 Modules\BarArt.lua
 Modules\QuestMobs.lua
-Modules\NameColors.lua
 Modules\Chat.lua
 Modules\DamageMeter.lua
 Data\MapNPCs.lua
