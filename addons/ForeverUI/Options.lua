@@ -150,7 +150,8 @@ function Page:Dropdown(label, indent, width, choices, get, set)
 end
 
 -- A small square showing a color; click to open the color picker.
-function Page:Color(label, indent, getColor, onChange)
+-- noOpacity: the picker has no opacity slider and c.a is left alone.
+function Page:Color(label, indent, getColor, onChange, noOpacity)
 	local b = CreateFrame("Button", nil, self.content)
 	b:SetPoint("TOPLEFT", 20 + (indent or 0), self.y)
 	b:SetSize(22, 22)
@@ -176,7 +177,8 @@ function Page:Color(label, indent, getColor, onChange)
 		end
 		local c = getColor()
 		local function Apply(r, g, bl, a)
-			c.r, c.g, c.b, c.a = r, g, bl, a
+			c.r, c.g, c.b = r, g, bl
+			if not noOpacity then c.a = a end
 			b.Refresh()
 			onChange()
 		end
@@ -187,7 +189,7 @@ function Page:Color(label, indent, getColor, onChange)
 		ColorPickerFrame:SetupColorPickerAndShow({
 			r = c.r, g = c.g, b = c.b,
 			opacity = c.a or 1,
-			hasOpacity = true,
+			hasOpacity = not noOpacity,
 			swatchFunc = FromPicker,
 			opacityFunc = FromPicker,
 			cancelFunc = function(prev)
@@ -423,6 +425,35 @@ local function BuildNameplates(page, db)
 		function() return pdb.onlyHurt end, function(v) pdb.onlyHurt = v; ns.SettingChanged(P) end)
 	page:Check("Hide their name while they're below full health", 24,
 		function() return pdb.hideName end, function(v) pdb.hideName = v; ns.SettingChanged(P) end)
+
+	local N = ns.NameColors
+	local ndb = db[N.key]
+	local function NChanged() ns.SettingChanged(N) end
+	page:Section(N, "Name colors",
+		"Colors friendly players' names by who they are to you, so party members stand out from everyone else. "
+		.. "Names above heads are drawn by the game unless friendly player nameplates are on, and the game's own "
+		.. "names can't be recolored, so this needs the first checkbox (Blizzard's friendly player nameplates in "
+		.. "\"Show Only Name\" mode, the same settings as Options > Nameplates). Party wins over raid, raid over guild. "
+		.. "/fui names and /fui names plates toggle them.")
+	page:Check("Show friendly player names (Blizzard's friendly player nameplates, names only)", 0,
+		function() return N.PlatesOn() end, function(v) N.SetPlates(v) end)
+	page:Check("Color friendly players' names", 0,
+		function() return ndb.enabled end, function(v) ndb.enabled = v; NChanged() end)
+	local LABELS = {
+		party = "Party members",
+		raid = "Raid members (other groups)",
+		guild = "Guild members",
+		others = "Other players (off: Blizzard's color)",
+	}
+	for _, g in ipairs(N.GROUPS) do
+		local cb = page:Check(LABELS[g], 24,
+			function() return ndb[g].on end, function(v) ndb[g].on = v; NChanged() end)
+		local sw = page:Color("", 0, function() return ndb[g] end, NChanged, true)
+		-- Swatch at the right end of the checkbox row instead of on its own row.
+		page.y = page.y + ROW_H
+		sw:ClearAllPoints()
+		sw:SetPoint("LEFT", cb, "LEFT", 300, 0)
+	end
 end
 
 ---------------------------------------------------------------------------
