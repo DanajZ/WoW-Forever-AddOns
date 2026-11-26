@@ -464,7 +464,16 @@ local function PlateParts(unit)
 	local container = uf and uf.HealthBarsContainer
 	local bar = container and container.healthBar
 	if not (uf and bar) then return nil end
-	return bar, container, uf["name"]
+	return bar, container, uf["name"], uf
+end
+
+-- Blizzard's "Show Only Name" plates (friendly players, Options > Nameplates)
+-- hide the health bar and show just the name. There's no health text to make
+-- room for, so leave the name alone; our overlay lives on the hidden bar.
+local function ShowsOnlyName(uf)
+	if not (uf and uf.IsShowOnlyName) then return false end
+	local ok, v = pcall(uf.IsShowOnlyName, uf)
+	return ok and v == true
 end
 
 local function HealthTextOn()
@@ -593,9 +602,16 @@ end
 
 -- Sets up one unit's nameplate text for the current options.
 local function UpdatePlate(unit)
-	local bar, container, name = PlateParts(unit)
+	local bar, container, name, uf = PlateParts(unit)
 	if not bar then return end
 	plateStats.updates = plateStats.updates + 1
+
+	if ShowsOnlyName(uf) then
+		Unswap(bar, name)
+		SetAlphas(1, bar.Text, bar.LeftText, bar.RightText, name)
+		plateStats.onlyName = (plateStats.onlyName or 0) + 1
+		return
+	end
 
 	local textShown = bar.showPercentage == true or bar.showNumeric == true -- Blizzard's per-plate decision
 	local nameShown = name and select(2, pcall(name.IsShown, name)) == true
@@ -635,6 +651,15 @@ local function OnPlateEvent(_, event, unit)
 		end
 		return
 	end
+	if event == "CVAR_UPDATE" then
+		-- Turning "Show Only Name" (or friendly plates) on/off re-lays existing
+		-- plates without a NAME_PLATE_UNIT_ADDED; redo ours after Blizzard.
+		local cvar = type(unit) == "string" and unit:lower() or ""
+		if cvar:find("^nameplateshow") then
+			C_Timer.After(0, function() ns.Try("plateHealth update", UpdateAllPlates) end)
+		end
+		return
+	end
 	if not (pdb and (pdb.onlyHurt or pdb.hideName)) then return end
 	if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_TARGET_CHANGED" then
 		-- Target changes can show/hide text on simplified plates; let Blizzard update first.
@@ -652,7 +677,7 @@ function P.OnLogin(saved)
 	pdb = saved
 	local ev = CreateFrame("Frame")
 	for _, e in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UNIT_HEALTH", "UNIT_MAXHEALTH",
-		"UNIT_NAME_UPDATE", "UNIT_FACTION", "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+		"UNIT_NAME_UPDATE", "UNIT_FACTION", "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD", "CVAR_UPDATE" }) do
 		pcall(ev.RegisterEvent, ev, e)
 	end
 	ev:SetScript("OnEvent", function(...) ns.Try("plateHealth event", OnPlateEvent, ...) end)
@@ -801,8 +826,8 @@ function P.Debug(saved)
 	for _ in pairs(swappedBars) do swapped = swapped + 1 end
 	ns.Msg(("onlyHurt=%s hideName=%s hurtCurve=%s fullCurve=%s"):format(tostring(saved.onlyHurt),
 		tostring(saved.hideName), tostring(hurtCurve ~= nil), tostring(fullCurve ~= nil)))
-	ns.Msg(("plateUpdates=%d alphaErrors=%d overlays=%d swappedNow=%d"):format(plateStats.updates,
-		alphaErrors, plateStats.overlays, swapped))
+	ns.Msg(("plateUpdates=%d alphaErrors=%d overlays=%d swappedNow=%d onlyNameSkipped=%d"):format(
+		plateStats.updates, alphaErrors, plateStats.overlays, swapped, plateStats.onlyName or 0))
 	-- Your target's plate, if any: which layout it got and why.
 	local bar, container, name = PlateParts("target")
 	if bar and name then
