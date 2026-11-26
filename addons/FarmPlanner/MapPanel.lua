@@ -513,6 +513,12 @@ local function BuildMenus()
 				ns.db.minimapSpawns = not ns.db.minimapSpawns
 				if ns.MapOverlay then ns.MapOverlay.Refresh() end
 			end)
+		root:CreateCheckbox("Show the next step on the minimap",
+			function() return ns.db.minimapStep end,
+			function()
+				ns.db.minimapStep = not ns.db.minimapStep
+				if ns.MapOverlay then ns.MapOverlay.Refresh() end
+			end)
 		root:CreateCheckbox("Draw route on the map",
 			function() return ns.db.showRouteOnMap end,
 			function()

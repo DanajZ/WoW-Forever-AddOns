@@ -378,8 +378,12 @@ local MINIMAP_YARDS = {
 }
 local MINIMAP_DOT = 7
 local MINIMAP_MAX_DOTS = 150
-local MINIMAP_INTERVAL = 0.2
+local MINIMAP_INTERVAL = 0.1   -- seconds between repositioning, as LibraryBooks does
+local MINIMAP_POI_SCALE = 0.8   -- the step POI on the minimap, a bit smaller than on the world map
+local MINIMAP_EDGE_ALPHA = 0.8  -- the step POI while it waits on the edge
 local mmLayer, mmDots, mmPoints = nil, {}, {}
+local mmStep                    -- { step = <route step>, world = { c, x, y } }: the next step, or nil
+local mmMarker
 
 local function MinimapLayer()
 	if not mmLayer then
@@ -397,23 +401,74 @@ local function MinimapLayer()
 	return mmLayer
 end
 
+-- The step POI: the same numbered quest blob as on the world map (click: select + waypoint)
+local function MinimapMarker()
+	if not mmMarker then
+		local m = CreateFrame("Button", nil, MinimapLayer())
+		m:SetSize(POI, POI)
+		m:SetScale(MINIMAP_POI_SCALE)
+		m:SetFrameLevel(MinimapLayer():GetFrameLevel() + 2)
+		m.Disc = SheetTexture(m, "BACKGROUND", POI_SELECTED)
+		m.Number = m:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		m.Number:SetPoint("CENTER", 0, 0)
+		m.Number:SetTextColor(0, 0, 0)
+		local hl = SheetTexture(m, "HIGHLIGHT", POI_HIGHLIGHT)
+		hl:SetBlendMode("ADD")
+		m:SetScript("OnEnter", ShowMarkerTooltip)
+		m:SetScript("OnLeave", GameTooltip_Hide)
+		m:SetScript("OnClick", function(self) ns.MapPanel.SelectStep(self.step.index, true) end)
+		mmMarker = m
+	end
+	return mmMarker
+end
+
+-- The minimap's diameter in yards. The client reports its view radius (HereBeDragons uses it too);
+-- the classic zoom table is only a fallback: on Forever it was far too wide, so pins lagged behind.
+local function MinimapYards()
+	if C_Minimap and C_Minimap.GetViewRadius then
+		local ok, r = pcall(C_Minimap.GetViewRadius)
+		if ok and type(r) == "number" and r > 0 then return r * 2 end
+	end
+	local zoom = Minimap:GetZoom() or 0
+	return (IsIndoors() and MINIMAP_YARDS.indoor or MINIMAP_YARDS.outdoor)[zoom] or 300
+end
+
+-- A minimap shape set by a minimap addon (Blizzard's own is round)
+local function IsSquareMinimap()
+	local shape = rawget(_G, "GetMinimapShape")
+	return type(shape) == "function" and shape() == "SQUARE"
+end
+
 function MO.UpdateMinimap()
 	local used = 0
-	local me = #mmPoints > 0 and PL.PlayerWorld()
+	local stepShown = false
+	-- Your position straight from UnitPosition, in world yards (nil inside instances), the way
+	-- ForeverUI's LibraryBooks pins do it. Going through the map position (PL.PlayerWorld) rounds
+	-- it to a coarse grid, which made the pins jump as you walked.
+	local me
+	if (#mmPoints > 0 or mmStep) and Minimap:IsVisible() then
+		local wx, wy, _, cont = UnitPosition("player")
+		if wx and cont then me = { c = cont, x = wx, y = wy } end
+	end
+	local rotate = GetCVar("rotateMinimap") == "1"
+	local facing = rotate and GetPlayerFacing() or nil
+	if rotate and not facing then me = nil end
 	if me then
-		local zoom = Minimap:GetZoom() or 0
-		local yards = (IsIndoors() and MINIMAP_YARDS.indoor or MINIMAP_YARDS.outdoor)[zoom] or 300
 		local radius = Minimap:GetWidth() / 2
-		local scale = radius / (yards / 2)
-		local facing = GetCVar("rotateMinimap") == "1" and GetPlayerFacing() or nil
+		local viewRadius = MinimapYards() / 2
+		local halfW, halfH = Minimap:GetWidth() / 2, Minimap:GetHeight() / 2
 		local sin, cos = facing and math.sin(facing) or 0, facing and math.cos(facing) or 1
+		-- world x grows north, y grows west; the minimap's x grows east, y north.
+		-- A rotating minimap turns by -facing so where you look is up.
+		local function Offset(p)
+			local dx, dy = (me.y - p.y) / viewRadius, (p.x - me.x) / viewRadius
+			if facing then dx, dy = dx * cos + dy * sin, -dx * sin + dy * cos end
+			return dx * halfW, dy * halfH
+		end
 		local limit = (radius - MINIMAP_DOT / 2) ^ 2
 		for _, p in ipairs(mmPoints) do
 			if p.c == me.c then
-				-- world x grows north, y grows west; the minimap's x grows east, y north
-				local dx, dy = (me.y - p.y) * scale, (p.x - me.x) * scale
-				-- a rotating minimap turns by -facing so where you look is up
-				if facing then dx, dy = dx * cos + dy * sin, dy * cos - dx * sin end
+				local dx, dy = Offset(p)
 				if dx * dx + dy * dy <= limit and used < MINIMAP_MAX_DOTS then
 					used = used + 1
 					local dot = mmDots[used]
@@ -430,13 +485,34 @@ function MO.UpdateMinimap()
 				end
 			end
 		end
+		if mmStep and mmStep.world.c == me.c then
+			local dx, dy = Offset(mmStep.world)
+			-- past the edge: held on it, in the step's direction
+			local edge = radius - POI * MINIMAP_POI_SCALE / 2
+			local far = IsSquareMinimap() and math.max(math.abs(dx), math.abs(dy)) or math.sqrt(dx * dx + dy * dy)
+			local onEdge = far > edge
+			if onEdge then dx, dy = dx * edge / far, dy * edge / far end
+			local m = MinimapMarker()
+			m.step = mmStep.step
+			m.Number:SetText(tostring(mmStep.step.index))
+			m:SetAlpha(onEdge and MINIMAP_EDGE_ALPHA or 1)
+			m:ClearAllPoints()
+			-- offsets are in the marker's own (scaled) units
+			m:SetPoint("CENTER", Minimap, "CENTER", dx / MINIMAP_POI_SCALE, dy / MINIMAP_POI_SCALE)
+			m:Show()
+			stepShown = true
+		end
 	end
 	for i = used + 1, #mmDots do mmDots[i]:Hide() end
+	if mmMarker and not stepShown then mmMarker:Hide() end
 end
 
--- The spawns the minimap shows: the plan's farm steps still to do, and a preview
+-- What the minimap shows: the plan's farm spawns still to do, a preview, and the next step
 local function RebuildMinimapPoints()
 	wipe(mmPoints)
+	mmStep = nil
+	local plan = ns.MapPanel.Selected()
+	local state = plan and plan.route and #plan.route > 0 and PL.State(plan)
 	if ns.db.minimapSpawns then
 		local function Add(uiMap, points)
 			for _, p in ipairs(points or {}) do
@@ -444,9 +520,8 @@ local function RebuildMinimapPoints()
 				if w then mmPoints[#mmPoints + 1] = w end
 			end
 		end
-		local plan = ns.MapPanel.Selected()
-		if plan and plan.route then
-			for _, step in ipairs(PL.State(plan).steps) do
+		if state then
+			for _, step in ipairs(state.steps) do
 				if step.stop.kind == "farm" and not step.done then
 					for _, mob in ipairs(step.mobs) do Add(PL.StopMap(step.stop), mob.points) end
 				end
@@ -454,8 +529,39 @@ local function RebuildMinimapPoints()
 		end
 		if preview then Add(preview.uiMap, preview.points) end
 	end
-	MinimapLayer():SetShown(#mmPoints > 0)
+	if ns.db.minimapStep and state then
+		-- the step picked in the Farm Plan tab, else the one you're on
+		local step = state.steps[ns.MapPanel.SelectedStep() or 0]
+		if not step or step.done then step = state.steps[state.current or 0] end
+		local world = step and PL.World(PL.StopMap(step.stop), step.stop.x, step.stop.y)
+		if world then mmStep = { step = step, world = world } end
+	end
+	MinimapLayer():SetShown(#mmPoints > 0 or mmStep ~= nil)
 	MO.UpdateMinimap()
+end
+
+-- FarmPlanner's toggles in the minimap's tracking menu (the magnifying glass on the minimap's
+-- top edge). Menu.ModifyMenu adds to the menu each time Blizzard builds it, without touching
+-- Blizzard's own code.
+local function SetupTrackingMenu()
+	if not (Menu and Menu.ModifyMenu) then
+		ns.Log("Menu.ModifyMenu missing: no minimap tracking menu entries")
+		return
+	end
+	Menu.ModifyMenu("MENU_MINIMAP_TRACKING", function(_, root)
+		root:CreateDivider()
+		root:CreateTitle("FarmPlanner")
+		local function Toggle(text, key)
+			root:CreateCheckbox(text,
+				function() return ns.db[key] end,
+				function()
+					ns.db[key] = not ns.db[key]
+					MO.Refresh()
+				end)
+		end
+		Toggle("Next Farm Step", "minimapStep")
+		Toggle("Farm Spawns", "minimapSpawns")
+	end)
 end
 
 -- Opening, switching or zooming the map fires several hooks in one frame: draw once, next frame
@@ -485,8 +591,29 @@ function MO.DebugReport()
 	local playerMap = C_Map.GetBestMapForUnit("player")
 	Line("world map open:", tostring(worldMap), " player map:", tostring(playerMap),
 		" minimap points:", #mmPoints, " farm areas:", tostring(ns.db.showFarmAreas), " route:", tostring(ns.db.showRouteOnMap),
-		" minimap:", tostring(ns.db.minimapSpawns), " drawn: areas " .. usedCells .. " cells, " .. usedMarkers .. " steps, " .. usedLines .. " lines")
+		" minimap:", tostring(ns.db.minimapSpawns), " minimap step:", tostring(ns.db.minimapStep),
+		mmStep and (" #" .. mmStep.step.index) or " none", mmMarker and mmMarker:IsShown() and " (shown)" or " (hidden)", " drawn: areas " .. usedCells .. " cells, " .. usedMarkers .. " steps, " .. usedLines .. " lines")
 	Line("last error:", tostring(ns.lastError))
+	-- the minimap step marker's inputs, to check against where it's drawn
+	local wx, wy, _, cont = UnitPosition("player")
+	local me = wx and cont and { c = cont, x = wx, y = wy }
+	local pos = playerMap and C_Map.GetPlayerMapPosition(playerMap, "player")
+	Line(("minimap: %.0f yards across, zoom %s indoors %s width %.0f rotate %s facing %s shape %s"):format(MinimapYards(), tostring(Minimap:GetZoom()),
+		tostring(IsIndoors()), Minimap:GetWidth() or 0, tostring(GetCVar("rotateMinimap")), tostring(GetPlayerFacing()),
+		IsSquareMinimap() and "square" or "round"))
+	Line(("me: map %s at %s -> world %s"):format(tostring(playerMap),
+		pos and ("%.2f,%.2f"):format(pos.x * 100, pos.y * 100) or "none",
+		me and ("c%s %.1f,%.1f"):format(tostring(me.c), me.x, me.y) or "NONE"))
+	if mmStep then
+		local w = mmStep.world
+		local stop = mmStep.step.stop
+		local yards = me and me.c == w.c and math.sqrt((me.x - w.x) ^ 2 + (me.y - w.y) ^ 2)
+		local point, ox, oy
+		if mmMarker and mmMarker:GetNumPoints() > 0 then point, _, _, ox, oy = mmMarker:GetPoint(1) end
+		Line(("step %d: map %s at %s,%s -> world c%s %.1f,%.1f, %s yards; marker at %s %.0f,%.0f"):format(mmStep.step.index,
+			tostring(PL.StopMap(stop)), tostring(stop.x), tostring(stop.y), tostring(w.c), w.x, w.y,
+			yards and ("%.0f"):format(yards) or "?", tostring(point), (ox or 0) * MINIMAP_POI_SCALE, (oy or 0) * MINIMAP_POI_SCALE))
+	end
 	local plan = ns.MapPanel.Selected()
 	if not plan then
 		Line("no plan")
@@ -573,5 +700,6 @@ function MO.Init()
 			MO.Refresh()
 		end)
 	end)
+	ns.SafeCall("tracking menu", SetupTrackingMenu)
 	ns.Log("map overlay added")
 end

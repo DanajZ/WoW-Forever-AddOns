@@ -91,7 +91,9 @@ local function BuildPanel()
 		function() ns.MapOverlay.Refresh() end)
 	Check("showFarmAreas", "Show farm areas on the map", "Every farm step's spawns as a red area, the selected step strongest.",
 		function() ns.MapOverlay.Refresh() end)
-	Check("minimapSpawns", "Show farm spawns on the minimap", "Red dots for the route's farm spawns near you.",
+	Check("minimapSpawns", "Show farm spawns on the minimap", "Red dots for the route's farm spawns near you. Also in the minimap's tracking menu.",
+		function() ns.MapOverlay.Refresh() end)
+	Check("minimapStep", "Show the next step on the minimap", "The route's next step as its numbered marker, held on the minimap's edge while it's farther away. Also in the minimap's tracking menu.",
 		function() ns.MapOverlay.Refresh() end)
 
 	Section("Objective tracker")
