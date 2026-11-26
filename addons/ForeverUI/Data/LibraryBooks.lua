@@ -26,8 +26,10 @@ ns.LibraryBookData = {
 		{ item = 215817, quest = 79950, name = "Demons and You", level = 25, turnIn = { 211022, 211033 }, maps = { [1443] = { 550, 262 } } },
 		{ item = 215820, quest = 79951, name = "Mummies: A Guide to the Unsavory Undead", level = 25, turnIn = { 211022, 211033 }, maps = { [1418] = { 567, 399 } } },
 		{ item = 215822, quest = 79952, name = "RwlRwlRwlRwl!", level = 25, turnIn = { 211022, 211033 }, maps = { [1445] = { 572, 208 } } },
+		{ item = 215824, quest = 79953, name = "A Luddite's Guide to Caring for Your Demonic Pet", level = 25, turnIn = { 211022, 211033 }, maps = { [1435] = { 615, 225 } } },
 		{ item = 220345, quest = 81947, name = "Sanguine Sorcery", level = 50, turnIn = { 211022, 211033 }, maps = { [1435] = { 700, 510 } } },
 		{ item = 220346, quest = 81949, name = "Legends of the Tidesages", level = 50, turnIn = { 211022, 211033 }, maps = { [1446] = { 726, 478 } } },
+		{ item = 220347, quest = 81951, name = "The Liminal and the Arcane", level = 50, turnIn = { 211022, 211033 }, maps = { [1444] = { 506, 157 } } },
 		{ item = 220348, quest = 81952, name = "Everyday Etiquette", level = 50, turnIn = { 211022, 211033 }, maps = { [1447] = { 207, 620 } } },
 		{ item = 220349, quest = 81953, name = "Stonewrought Design", level = 50, turnIn = { 211022, 211033 }, maps = { [1428] = { 290, 289 } } },
 		{ item = 220350, quest = 81954, name = "Venomous Journeys", level = 50, turnIn = { 211022, 211033 }, maps = { [1425] = { 360, 728 } } },
@@ -41,6 +43,12 @@ ns.LibraryBookData = {
 		{ item = 228138, quest = 84400, name = "The Knight and the Lady", level = 60, turnIn = { 5497, 7825 }, maps = { [1423] = { 473, 422 } } },
 		{ item = 228140, quest = 84401, name = "Scourge: Undead Menace or Misunderstood?", level = 60, turnIn = { 5497, 7825 }, maps = { [1423] = { 264, 151 } } },
 		{ item = 228141, quest = 84402, name = "Necromancy 101", level = 60, turnIn = { 5497, 7825 }, maps = { [1422] = { 694, 728 } } },
+	},
+	milestones = {
+		{ quest = 78150, name = "Friend of the Library", books = 10, level = 1, turnIn = { 211022, 211033 } },
+		{ quest = 79536, name = "Greater Friend of the Library", books = 20, level = 20, turnIn = { 211022, 211033 } },
+		{ quest = 82208, name = "Greater Friend of the Library", books = 25, level = 35, turnIn = { 211022, 211033 } },
+		{ quest = 84394, name = "Greater Friend of the Library", books = 35, level = 50, turnIn = { 5497, 7825 } },
 	},
 	npcs = {
 		[5497] = { "Jennea Cannon", "Mage Trainer", 1, 1453, 496, 858 },

@@ -9,13 +9,22 @@ Format (Lua, loaded into ns.LibraryBookData):
   books = { { item, quest, name, level, turnIn = { npcID, ... }, maps = { [uiMapID] = { x, y, ... } } }, ... }
       x/y in tenths of a percent of that map; sorted by item level, then item ID
   npcs = { [npcID] = { name, subname, side, uiMapID, x, y } }   side as in mapnpcs.py (1 Alliance, 2 Horde, 3 both)
-Books without a quest or an object in the data are left out (and listed in the build output).
+  milestones = { { quest, name, books, level, turnIn = { npcID, ... } }, ... }
+      the "Friend of the Library" quests, unlocked by the total number of books turned in, in chain order
+Books without a quest or an object in the data are left out (and listed in the build output). Some books'
+item records lack the quest or object link; those are found from the quest's objectives and the object's
+questStarts instead.
 Output is sorted, so rebuilding unchanged data writes an identical file.
 """
 
 import os
 
 MARK = "addition to any library"  # every library book's item description says so
+
+# Milestone quests and the total number of books each needs. The counts aren't in QuestieDB or the game
+# files; they come from warcraft.wiki.gg ("Friend of the Library", "Greater Friend of the Library (2)/(3)")
+# and match 82208's objective text ("You will need to hand in 25 books").
+MILESTONES = ((78150, 10), (79536, 20), (82208, 25), (84394, 35))
 
 
 def _Lua(s):
@@ -41,14 +50,51 @@ def _Points(ctx, spawns):
 	return {ui: pts for ui, pts in out.items() if pts}
 
 
+def _ObjectiveItems(quest):
+	"""Item IDs a QuestieDB quest asks for (objectives[3])."""
+	obj = quest.get("objectives")
+	items = obj.get("3") if isinstance(obj, dict) else (obj[2] if isinstance(obj, list) and len(obj) > 2 else None)
+	return {i[0] for i in (items or []) if isinstance(i, list) and i and isinstance(i[0], int)}
+
+
+def _TurnIn(ctx, quest, npcs):
+	"""Sorted finishedBy NPC IDs of `quest` (startedBy NPCs when QuestieDB has none, e.g. 81951, whose
+	starter is the librarian); each one is added to `npcs`."""
+	q = ctx.qQuest[quest]
+	turnIn = []
+	for field in ("finishedBy", "startedBy"):
+		group = (q.get(field) or [None])[0]  # [0] = NPCs, [1] = objects, [2] = items
+		turnIn = sorted({n for n in (group or []) if isinstance(n, int)})
+		if turnIn:
+			break
+	for npc in turnIn:
+		if npc in npcs:
+			continue
+		nq = ctx.qNpc.get(npc) or {}
+		ally, horde = ctx.Reaction(npc, ctx.cExt.get(npc, {}))
+		side = (1 if ally else 0) | (2 if horde else 0)
+		where = _Points(ctx, nq.get("spawns"))
+		ui = min(where) if where else None
+		npcs[npc] = (nq.get("name") or "", nq.get("subName") or "", side, ui,
+			where[ui][0] if ui else None, where[ui][1] if ui else None)
+	return turnIn
+
+
 def Build(ctx, conn, path):
 	books, npcs, skipped = [], {}, []
+	questsFor, objectsFor = {}, {}  # [item] = quests asking for it; [quest] = objects that start it
+	for quest, qq in ctx.qQuest.items():
+		for item in _ObjectiveItems(qq):
+			questsFor.setdefault(item, []).append(quest)
+	for obj, qo in ctx.qObject.items():
+		for quest in qo.get("questStarts") or []:
+			objectsFor.setdefault(quest, []).append(obj)
 	for item, q in sorted(ctx.qItem.items()):
 		if MARK not in _Description(conn, item):
 			continue
 		name = q.get("name") or ""
-		quests = [quest for quest in (q.get("relatedQuests") or []) if quest in ctx.qQuest]
-		objects = q.get("objectDrops") or []
+		quests = [quest for quest in (q.get("relatedQuests") or []) if quest in ctx.qQuest] 			or sorted(quest for quest in questsFor.get(item, ()) if quest in ctx.qQuest)
+		objects = q.get("objectDrops") or (objectsFor.get(quests[0], []) if quests else [])
 		maps = {}
 		for obj in objects:
 			for ui, pts in _Points(ctx, (ctx.qObject.get(obj) or {}).get("spawns")).items():
@@ -57,18 +103,7 @@ def Build(ctx, conn, path):
 			skipped.append(f"{item} {name} ({'no quest' if not quests else 'no map position'})")
 			continue
 		quest = quests[0]
-		turnIn = sorted({n for group in (ctx.qQuest[quest].get("finishedBy") or []) if isinstance(group, list)
-			for n in (group or []) if isinstance(n, int)})
-		for npc in turnIn:
-			if npc in npcs:
-				continue
-			nq = ctx.qNpc.get(npc) or {}
-			ally, horde = ctx.Reaction(npc, ctx.cExt.get(npc, {}))
-			side = (1 if ally else 0) | (2 if horde else 0)
-			where = _Points(ctx, nq.get("spawns"))
-			ui = min(where) if where else None
-			npcs[npc] = (nq.get("name") or "", nq.get("subName") or "", side, ui,
-				where[ui][0] if ui else None, where[ui][1] if ui else None)
+		turnIn = _TurnIn(ctx, quest, npcs)
 		books.append((q.get("itemLevel") or 0, item, quest, name, turnIn, maps))
 
 	lines = [
@@ -82,6 +117,16 @@ def Build(ctx, conn, path):
 		where = ", ".join(f"[{ui}] = {{ " + ", ".join(str(v) for v in maps[ui]) + " }" for ui in sorted(maps))
 		lines.append(f"\t\t{{ item = {item}, quest = {quest}, name = {_Lua(name)}, level = {level}, "
 			f"turnIn = {{ {', '.join(str(n) for n in turnIn)} }}, maps = {{ {where} }} }},")
+	lines.append("\t},")
+	lines.append("\tmilestones = {")
+	for quest, count in MILESTONES:
+		mq = ctx.qQuest.get(quest)
+		if not mq:
+			skipped.append(f"milestone {quest} (not in QuestieDB)")
+			continue
+		turnIn = _TurnIn(ctx, quest, npcs)
+		lines.append(f"\t\t{{ quest = {quest}, name = {_Lua(mq.get('name') or '')}, books = {count}, "
+			f"level = {mq.get('requiredLevel') or 1}, turnIn = {{ {', '.join(str(n) for n in turnIn)} }} }},")
 	lines.append("\t},")
 	lines.append("\tnpcs = {")
 	for npc in sorted(npcs):
