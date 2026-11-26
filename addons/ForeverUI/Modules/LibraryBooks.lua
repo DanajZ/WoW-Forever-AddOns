@@ -45,7 +45,7 @@ local M = {
 		iconSize = 20,     -- on screen, px
 	},
 	HelpLines = {
-		"/fui books  (the library books you still need, where they are and which ones you hold)",
+		"/fui books  (books turned in and left, the Friend of the Library quests, and where the books you still need are)",
 		"/fui books on | off  (library book pins on the world map)",
 		"/fui books minimap on | off  (the same pins on the minimap)",
 	},
@@ -147,6 +147,28 @@ local function Remaining()
 		end
 	end
 	return left, have
+end
+
+local function TurnedInCount()
+	local data = ns.LibraryBookData
+	local left = Remaining()
+	return (data and #data.books or 0) - left
+end
+
+---------------------------------------------------------------------------
+-- Milestones ("Friend of the Library": rewards for 10 / 20 / 25 / 35 books)
+---------------------------------------------------------------------------
+-- The next milestone not turned in yet, and the one before it (nil if none).
+local function NextMilestone()
+	local list = ns.LibraryBookData and ns.LibraryBookData.milestones
+	if not list then return end
+	for i, m in ipairs(list) do
+		if not IsDone(m.quest) then return m, list[i - 1] end
+	end
+end
+
+local function Colored(color, text)
+	return color and color.WrapTextInColorCode and color:WrapTextInColorCode(text) or text
 end
 
 ---------------------------------------------------------------------------
@@ -518,7 +540,7 @@ local function QueueRefresh()
 	C_Timer.After(REFRESH_DELAY, Refresh)
 end
 
-local bookByQuest
+local bookByQuest, milestoneQuests
 local function OnEvent(_, event, arg1)
 	if event == "BANKFRAME_OPENED" then
 		bankOpen = true
@@ -528,6 +550,7 @@ local function OnEvent(_, event, arg1)
 		ns.Try("library status", UpdateStatus)
 		bankOpen = false
 	elseif event == "QUEST_TURNED_IN" then
+		if milestoneQuests and milestoneQuests[arg1] then turnedIn[arg1] = true end
 		local book = bookByQuest and bookByQuest[arg1]
 		if book then
 			turnedIn[arg1] = true
@@ -535,7 +558,14 @@ local function OnEvent(_, event, arg1)
 			Redraw()
 			if db.announce then
 				local left = Remaining()
-				ns.Msg(("turned in %s; %d library book%s left."):format(BookName(book), left, left == 1 and "" or "s"))
+				local line = ("turned in %s; %d library book%s left."):format(BookName(book), left, left == 1 and "" or "s")
+				local m = NextMilestone()
+				if m then
+					local need = m.books - TurnedInCount()
+					line = line .. (need <= 0 and (" %s is ready to hand in."):format(m.name)
+						or (" %d more for %s."):format(need, m.name))
+				end
+				ns.Msg(line)
 			end
 			return
 		end
@@ -580,6 +610,8 @@ function M.OnLogin(savedDB)
 	end
 	bookByQuest = {}
 	for _, book in ipairs(data.books) do bookByQuest[book.quest] = book end
+	milestoneQuests = {}
+	for _, m in ipairs(data.milestones or {}) do milestoneQuests[m.quest] = true end
 	UpdateStatus()
 
 	local f = CreateFrame("Frame")
@@ -614,16 +646,51 @@ end
 ---------------------------------------------------------------------------
 -- /fui books
 ---------------------------------------------------------------------------
+-- One line per milestone: done, ready to hand in, or how many books it still needs.
+local function PrintMilestones(done, have)
+	local list = ns.LibraryBookData.milestones
+	if not list then return end
+	local level = UnitLevel("player") or 0
+	for i, m in ipairs(list) do
+		local head = ("  %s (%d books): "):format(m.name, m.books)
+		local text
+		if IsDone(m.quest) then
+			text = Colored(GREEN_FONT_COLOR, "done")
+		else
+			local need = m.books - done
+			local prev = list[i - 1]
+			if need <= 0 then
+				text = Colored(GREEN_FONT_COLOR, "ready") .. " - hand it in to " .. LibrarianText(m)
+			else
+				text = ("%d more to turn in"):format(need)
+				if have > 0 then
+					local find = need - have
+					text = text .. (find > 0 and (" (%d in your bags or bank, %d more to find)"):format(have, find)
+						or (" (you hold %d - enough)"):format(have))
+				end
+			end
+			if prev and not IsDone(prev.quest) then
+				text = text .. Colored(GRAY_FONT_COLOR, " - after the " .. prev.books .. "-book quest")
+			end
+			if level < (m.level or 1) then
+				text = text .. Colored(RED_FONT_COLOR, (" - needs level %d"):format(m.level))
+			end
+		end
+		ns.Msg(head .. text)
+	end
+end
+
 local function PrintList()
 	local data = ns.LibraryBookData
 	if not data then ns.Msg("no library book data.") return end
 	ns.Try("library status", UpdateStatus)
 	local left, have = Remaining()
-	if left == 0 then
-		ns.Msg("all " .. #data.books .. " library books turned in.")
-		return
-	end
-	ns.Msg(("library books: %d of %d left, %d of them in your bags or bank."):format(left, #data.books, have))
+	local done = #data.books - left
+	ns.Msg(("library books: %d of %d turned in, %d left (%d of them in your bags or bank)."):format(
+		done, #data.books, left, have))
+	ns.Try("library milestones", PrintMilestones, done, have)
+	if left == 0 then return end
+	ns.Msg("still needed:")
 	for _, book in ipairs(data.books) do
 		local s = status[book]
 		if s and not s.done then
