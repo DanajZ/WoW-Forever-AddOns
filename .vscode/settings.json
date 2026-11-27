@@ -207,7 +207,8 @@
         "Minimap",
         "SetItemRef",
         "TargetFrame",
-        "TargetFrameToT"
+        "TargetFrameToT",
+        "CompactUnitFrame_UpdateName"
     ],
     "Lua.type.weakUnionCheck": true
 }

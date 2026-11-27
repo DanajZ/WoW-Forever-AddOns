@@ -486,13 +486,13 @@ function Render.itemBody(id, r)
 		B:Header("Reagent for")
 		Each(used, function(c) B:Link("spell", c.spell, "x" .. c.count) end)
 	end
-	local contains = R.Triples(r.cont)
+	local contains = R.ChancePairs(r.cont)
 	if #contains > 0 then
 		B:Header("Contains")
 		table.sort(contains, function(a, b) return a.chance > b.chance end)
 		Each(contains, function(d) B:Link("item", d.id, U.Pct(d.chance)) end)
 	end
-	local de = R.Triples(r.de)
+	local de = R.ChancePairs(r.de)
 	if #de > 0 then
 		B:Header("Disenchants into")
 		table.sort(de, function(a, b) return a.chance > b.chance end)
