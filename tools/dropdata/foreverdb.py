@@ -331,7 +331,7 @@ def _Index(entries, spec, extra=None):
 #   src drop triples (from mobs, objects, containers, fishing areas, disenchanting),
 #   ven {npc, max...}, rew {quest...} rewarded by, need {quest...} needed for,
 #   qgive {quest...} quests that hand the item out to use (SrcItemId), cr {spell, count...} made by,
-#   use {spell, count...} reagent in, cont drop triples it contains, de drop triples it disenchants into
+#   use {spell, count...} reagent in, cont {item, chance...} it contains, de {item, chance...} it disenchants into
 def _Items(ctx, writer):
 	ids = sorted(set(ctx.sparse) | {i for i, q in ctx.qItem.items() if q.get("name")})
 	rewards, needs, given = defaultdict(set), defaultdict(set), defaultdict(set)

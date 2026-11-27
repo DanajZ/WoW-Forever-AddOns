@@ -2,7 +2,7 @@ local ADDON_NAME, ns = ...
 
 -- Every way into the database: the minimap button, the addon compartment, "Show in ForeverDB" in
 -- target and focus portrait menus, alt-clicking an item, a creature's best drops in its tooltip,
--- and the options panel.
+-- an item's disenchant results in its tooltip, and the options panel.
 -- Other addons add their own entries through ForeverDB.RegisterMenu / RegisterUnitMenu (API.lua).
 local I = {}
 ns.Integrations = I
@@ -205,6 +205,27 @@ local function OnUnitTooltip(tooltip)
 end
 
 ---------------------------------------------------------------------------
+-- Item tooltips: what the item disenchants into (bags, bank, loot, chat links, ...)
+---------------------------------------------------------------------------
+local function OnItemTooltip(tooltip, data)
+	if not ns.db.deTooltip or (tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip) then return end
+	local itemID = data and data.id
+	if not itemID then
+		local _, link = tooltip:GetItem()
+		itemID = link and tonumber(link:match("item:(%d+)") or "")
+	end
+	local r = itemID and R.Get("item", itemID)
+	if not (r and r.de) then return end
+	local de = R.ChancePairs(r.de)
+	table.sort(de, function(a, b) return a.chance > b.chance end)
+	local parts = {}
+	for _, d in ipairs(de) do
+		parts[#parts + 1] = U.Pct(d.chance) .. " " .. R.Name("item", d.id)
+	end
+	if #parts > 0 then GameTooltip_AddColoredLine(tooltip, "Disenchant: " .. table.concat(parts, ", "), GRAY_FONT_COLOR, true) end
+end
+
+---------------------------------------------------------------------------
 -- Options panel (Esc > Options > AddOns > ForeverDB)
 ---------------------------------------------------------------------------
 local function BuildPanel()
@@ -243,6 +264,8 @@ local function BuildPanel()
 	Check("unitMenu", "Show in ForeverDB in portrait menus", "Right-click a creature's target or focus portrait to open its page.")
 	Check("altClickItem", "Alt-click an item to open it", "Alt-click an item in your bags, the bank, loot, a vendor or a chat link to open its ForeverDB page.")
 	Check("dropTooltip", "Drops in creature tooltips", "Adds a creature's most likely drops to its tooltip.")
+	Check("deTooltip", "Disenchant results in item tooltips",
+		"Adds what an item disenchants into, with the chance of each result, to its tooltip.")
 
 	local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
 	open:SetSize(160, 22)
@@ -291,8 +314,14 @@ function ns.OnLogin()
 		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tooltip)
 			ns.SafeCall("tooltip", OnUnitTooltip, tooltip)
 		end)
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+			ns.SafeCall("item tooltip", OnItemTooltip, tooltip, data)
+		end)
 	else
 		GameTooltip:HookScript("OnTooltipSetUnit", function(tooltip) ns.SafeCall("tooltip", OnUnitTooltip, tooltip) end)
+		local function Hook(tooltip) ns.SafeCall("item tooltip", OnItemTooltip, tooltip) end
+		GameTooltip:HookScript("OnTooltipSetItem", Hook)
+		if ItemRefTooltip then ItemRefTooltip:HookScript("OnTooltipSetItem", Hook) end
 	end
 end
 
