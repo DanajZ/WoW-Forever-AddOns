@@ -1,5 +1,8 @@
 # ForeverDB changelog
 
+- Disenchant results in item tooltips (off by default; Esc > Options > AddOns > ForeverDB > "Disenchant results in item tooltips"): bag, bank, loot and chat-link tooltips get a line like "Disenchant: 75% Strange Dust, 20% Greater Magic Essence, 5% Small Glimmering Shard". Rates are CMaNGOS's vanilla tables, not observed on Forever.
+- Data: Everloot drop rates refreshed (as of 2026-11-27).
+- Fix: the item page's "Disenchants into" and "Contains" sections listed the wrong items and chances (the records store item/chance pairs; the page read them as kind/item/chance triples).
 - Data: Everloot drop rates and the ForeverDB_Data records refreshed (as of 2026-11-25).
 - Data: Everloot drop rates refreshed (as of 2026-11-23).
 - Quest items name their quest: a new "Given by quest" section lists quests that hand you the item to use (e.g. Kadrak's Flag → Horde Presence), and "Needed for" now also counts items a quest needs to complete an objective (CMaNGOS `ReqSourceId`, QuestieDB item objectives and related quests). `/fdb item` prints both.
