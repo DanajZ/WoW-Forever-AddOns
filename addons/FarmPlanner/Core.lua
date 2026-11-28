@@ -12,7 +12,6 @@ local DEFAULTS = {
 	expandCrafts = true,    -- list a crafted reagent's own reagents (Bolt of Silk Cloth -> Silk Cloth)
 	plans = {},             -- saved plans, see Plans.lua
 	nextPlanID = 0,
-	useTracker = true,      -- show tracked plans in the objective tracker
 	showRouteOnMap = true,  -- draw the selected plan's route on the world map
 	mapTab = true,          -- the Farm Plan tab in the map's side panel
 	showFarmAreas = true,   -- the route's farm areas on the world map
@@ -94,7 +93,6 @@ local HELP = {
 	"/farm map  - open your plan on the world map (Farm Plan tab)",
 	"/farm plans  - list saved plans;  /farm plan <number>  - open one in the planner",
 	"/farm route  - recalculate the routes of tracked plans from where you stand",
-	"/farm tracker on|off  - show tracked plans in the objective tracker",
 	"/farm debug  - data sources, recorded loot and the last error",
 	"/farm forget  - delete the loot you have recorded",
 }
@@ -112,7 +110,7 @@ local function Debug()
 	print("  recorded:", windows .. " loot windows from " .. sources .. " sources", ns.Recorder.Status())
 	print("  settings:", "elites " .. tostring(ns.db.includeElites) .. ", levels above " .. ns.db.levelsAbove)
 	print("  plan:", ns.UI.Describe())
-	print("  saved plans:", #ns.Plans.List() .. ", tracker " .. ns.Tracker.Status())
+	print("  saved plans:", #ns.Plans.List() .. ", tracked " .. #ns.Plans.Tracked())
 	print("  markers:", ns.Markers.Status())
 	print("  database:", ns.DB.Ready() and "ForeverDB ready" or "ForeverDB data MISSING (ForeverDB_Data)")
 	for _, plan in ipairs(ns.Plans.Tracked()) do
@@ -174,10 +172,6 @@ SlashCmdList.FARMPLANNER = function(msg)
 	elseif cmd == "route" then
 		for _, plan in ipairs(ns.Plans.Tracked()) do ns.SafeCall("route", ns.Plans.BuildRoute, plan) end
 		ns.Print("routes recalculated for " .. #ns.Plans.Tracked() .. " tracked plans.")
-	elseif cmd == "tracker on" or cmd == "tracker off" then
-		ns.db.useTracker = cmd == "tracker on"
-		ns.Print("objective tracker section " .. (ns.db.useTracker and "on" or "off; /reload to remove it"))
-		if ns.db.useTracker then ns.SafeCall("tracker", ns.Tracker.Init) end
 	else
 		-- an amount: "20 <item>" or "<item> x20" (a lone number is an item id)
 		local text, count = strtrim(msg), nil

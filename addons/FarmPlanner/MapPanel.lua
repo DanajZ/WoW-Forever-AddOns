@@ -492,7 +492,7 @@ local function BuildMenus()
 		if plan then
 			root:CreateButton("Recalculate route from here", function() ns.SafeCall("route", PL.BuildRoute, plan) end)
 			root:CreateButton("Open in FarmPlanner", function() ns.UI.ShowSaved(plan) end)
-			root:CreateCheckbox("Show in objective tracker",
+			root:CreateCheckbox("Track this plan",
 				function() return plan.tracked end,
 				function() PL.SetTracked(plan.id, not plan.tracked) end)
 			root:CreateButton("Delete plan", function()
