@@ -16,7 +16,6 @@ Planner.lua
 Recorder.lua
 UI.lua
 Plans.lua
-Tracker.lua
 MapPanel.lua
 MapOverlay.lua
 Markers.lua

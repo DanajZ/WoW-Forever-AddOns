@@ -96,10 +96,6 @@ local function BuildPanel()
 	Check("minimapStep", "Show the next step on the minimap", "The route's next step as its numbered marker, held on the minimap's edge while it's farther away. Also in the minimap's tracking menu.",
 		function() ns.MapOverlay.Refresh() end)
 
-	Section("Objective tracker")
-	Check("useTracker", "Show tracked plans under Farm Plans", "Turning this off needs a /reload to remove the section.",
-		function() if ns.db.useTracker then ns.Tracker.Init() end end)
-
 	Section("Mobs in the world")
 	Check("markPlates", "Mark mobs that drop what your plans need", "A small icon of the item next to their nameplate.",
 		function() ns.Markers.Rebuild() end)
