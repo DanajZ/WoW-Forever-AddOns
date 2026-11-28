@@ -717,7 +717,7 @@ local function BuildWindow()
 		if not savedPlan then
 			savedPlan = ns.SafeCall("save", ns.Plans.Save, plan)
 			if savedPlan then
-				ns.Print(("saved %s: a route of %d steps. It's in the map's Farm Plan tab and the objective tracker.")
+				ns.Print(("saved %s: a route of %d steps. It's in the map's Farm Plan tab.")
 					:format(savedPlan.title, #(savedPlan.route or {})))
 			end
 		end

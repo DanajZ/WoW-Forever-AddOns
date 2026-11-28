@@ -404,7 +404,6 @@ end
 
 -- Everything that shows a plan redraws
 function PL.Changed()
-	ns.Tracker.Refresh()
 	if ns.MapPanel then ns.MapPanel.Refresh() end
 	if ns.MapOverlay then ns.MapOverlay.Refresh() end
 	if ns.Markers then ns.Markers.Rebuild() end
