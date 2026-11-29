@@ -304,6 +304,23 @@ local function BuildActionBars(page, db)
 				function(v) mdb.buttons[info.name] = v; Changed() end)
 		end
 	end
+
+	do
+		local M = ns.FlightProgress
+		local fdb = db[M.key]
+		local function Changed() ns.SettingChanged(M) end
+		page:Section(M, "Flight progress",
+			"A bar during flight master flights showing how far along the route you are, where you're going and "
+			.. "the time left. The first flight on a route is an estimate (~); its real time is saved, so later "
+			.. "flights on that route show the exact time. Open Edit Mode to see the bar and drag it. "
+			.. "The button that stops a flight early is Blizzard's \"Vehicle Leave Button\": move it in Edit Mode "
+			.. "(turn on Advanced Options, then check it under Misc).")
+		page:Check("Show a flight progress bar while on a flight path", 0,
+			function() return fdb.enabled end, function(v) fdb.enabled = v; Changed() end)
+		page:Sliders({ label = "Bar size", min = 50, max = 200, step = 10, fmt = "%s: %d%%",
+			get = function() return fdb.scale end, set = function(v) fdb.scale = v; Changed() end })
+		page:Button("Reset bar position", 24, 160, function() M.ResetPosition() end)
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -695,7 +712,7 @@ function ns.BuildOptions()
 	ns.panel = panel
 end
 
--- Opens the options, optionally on a tab ("bags", "actionbars", "playerframe", "nameplates", "chat", "damagemeter").
+-- Opens the options, optionally on a tab ("bags", "actionbars", "playerframe", "nameplates", "chat", "damagemeter", "worldmap").
 function ns.OpenOptions(tabKey)
 	if tabKey and #pages > 0 then SelectTab(tabKey) end
 	if Settings and Settings.OpenToCategory and ns.category then

@@ -204,7 +204,8 @@
         "SetItemRef",
         "TargetFrame",
         "TargetFrameToT",
-        "CompactUnitFrame_UpdateName"
+        "CompactUnitFrame_UpdateName",
+        "FlightMapFrame"
     ],
     "Lua.type.weakUnionCheck": true
 }
