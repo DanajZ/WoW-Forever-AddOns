@@ -205,7 +205,16 @@
         "TargetFrame",
         "TargetFrameToT",
         "CompactUnitFrame_UpdateName",
-        "FlightMapFrame"
+        "FlightMapFrame",
+        "ChatFrame_AddMessageEventFilter",
+        "ChatFrame_OpenChat",
+        "LE_PARTY_CATEGORY_INSTANCE",
+        "LOCALIZED_CLASS_NAMES_MALE",
+        "UNKNOWN",
+        "Menu",
+        "ORANGE_FONT_COLOR",
+        "InputScrollFrame_SetInstructions",
+        "ADD"
     ],
     "Lua.type.weakUnionCheck": true
 }
