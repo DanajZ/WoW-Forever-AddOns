@@ -7,5 +7,6 @@
 ## IconTexture: Interface\Icons\INV_Misc_Note_01
 
 Data.lua
+Loot.lua
 Core.lua
 Options.lua
