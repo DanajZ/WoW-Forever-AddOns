@@ -205,6 +205,7 @@
         "TargetFrame",
         "TargetFrameToT",
         "CompactUnitFrame_UpdateName",
+        "ChatFrame_AddMessageEventFilter",
         "ChatFrame_OpenChat",
         "LE_PARTY_CATEGORY_INSTANCE",
         "LOCALIZED_CLASS_NAMES_MALE",

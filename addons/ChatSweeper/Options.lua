@@ -121,6 +121,43 @@ function ns.BuildOptions()
 	end
 	y = y - perCol * ROW_H - 10
 
+	-- Loot kinds ---------------------------------------------------------
+	Header("Hide loot messages", 16, y)
+	y = y - 18
+	local lootHint = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	lootHint:SetPoint("TOPLEFT", 16, y)
+	lootHint:SetWidth(600)
+	lootHint:SetJustifyH("LEFT")
+	lootHint:SetText("Ticked kinds of Item Loot lines never show up in the cleaned chat windows. "
+		.. "Everything else (your own loot, other roll kinds) follows the Item Loot setting below.")
+	y = y - 20
+	local kinds = ns.LOOT_KINDS
+	local lootPerCol = math.ceil(#kinds / 2)
+	for i, k in ipairs(kinds) do
+		local col = (i - 1) >= lootPerCol and 1 or 0
+		local row = (i - 1) % lootPerCol
+		local cb = MakeCheck(content, k.label, 24 + col * COL_W, y - row * ROW_H,
+			function() return db.lootHide[k.key] end,
+			function(v) db.lootHide[k.key] = v end)
+		cb:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip_SetTitle(GameTooltip, "Hide " .. k.label .. " lines")
+			GameTooltip_AddHighlightLine(GameTooltip, k.tip, true)
+			if (k.count or 0) == 0 then
+				GameTooltip_AddErrorLine(GameTooltip, "This client has no such messages.", true)
+			end
+			GameTooltip:Show()
+		end)
+		cb:SetScript("OnLeave", GameTooltip_Hide)
+		local baseRefresh = cb.Refresh
+		cb.Refresh = function()
+			baseRefresh()
+			local missing = (k.count or 0) == 0
+			cb.label:SetFontObject(missing and "GameFontDisable" or "GameFontHighlight")
+		end
+	end
+	y = y - lootPerCol * ROW_H - 10
+
 	-- Message types ------------------------------------------------------
 	local hint = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	hint:SetPoint("TOPLEFT", 16, y)
