@@ -214,7 +214,11 @@
         "Menu",
         "ORANGE_FONT_COLOR",
         "InputScrollFrame_SetInstructions",
-        "ADD"
+        "ADD",
+        "StaticPopup_Hide",
+        "UIErrorsFrame",
+        "ContainerFrameItemButton_CalculateItemTooltipAnchors",
+        "ContainerFrameContainer"
     ],
     "Lua.type.weakUnionCheck": true
 }
