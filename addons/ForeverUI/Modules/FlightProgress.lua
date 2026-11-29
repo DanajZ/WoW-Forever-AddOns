@@ -46,6 +46,7 @@ local pending   -- route picked on the flight map, waiting for the flight to sta
 local flight    -- the flight in progress
 local preview = false
 local loginTime = 0
+local watchUntil = 0
 
 ---------------------------------------------------------------------------
 -- Helpers
@@ -159,6 +160,27 @@ local function ReadRoute(slot)
 			end
 		end
 	end
+end
+
+-- When the node list can't give a route: names only, from the classic taxi
+-- functions. No positions, so the bar runs on time (learned per route).
+local function NameOnlyRoute(slot)
+	if not TaxiNodeName then return end
+	local dest = TaxiNodeName(slot)
+	if not dest or dest == "" then return end
+	local src = "?"
+	if NumTaxiNodes and TaxiNodeGetType then
+		for i = 1, NumTaxiNodes() do
+			if TaxiNodeGetType(i) == "CURRENT" then src = TaxiNodeName(i) or "?" break end
+		end
+	end
+	return { src = src, dest = dest, key = src .. ">" .. dest, length = 0, hops = 0 }
+end
+
+-- A flight we didn't see start (turned on mid-flight, or a /reload that lost
+-- the saved one): no destination, the bar just counts time flown.
+local function UnknownRoute()
+	return { src = "?", dest = "Flying", length = 0, hops = 0, unknown = true }
 end
 
 ---------------------------------------------------------------------------
@@ -279,7 +301,7 @@ end
 
 -- Returns bar value (0-1), seconds left and whether that's a learned time.
 local function Estimate(elapsed)
-	local known = data.times[flight.key]
+	local known = flight.key and data.times[flight.key]
 	local frac = PositionFraction()
 	if known then
 		return math.min(1, elapsed / known), known - elapsed, true
@@ -309,8 +331,11 @@ local function UpdateBar()
 	end
 	local elapsed = GetTime() - flight.startGT
 	local value, remaining, learned = Estimate(elapsed)
-	bar:SetValue(value)
 	local eta
+	if flight.unknown then
+		value = (elapsed % 60) / 60 -- no route: sweep once a minute so it's visibly alive
+	end
+	bar:SetValue(value)
 	if not remaining then
 		eta = FormatTime(elapsed) .. " flown"
 	elseif remaining <= 0 then
@@ -329,12 +354,12 @@ local function StartFlight(route)
 	flight.frac, flight.seg = 0, 1
 	data.current = flight
 	ns.Trace(("flight: %s -> %s, %d hops, %.0f yd, known %s"):format(flight.src, flight.dest,
-		flight.hops or 0, flight.length, tostring(data.times[flight.key])))
+		flight.hops or 0, flight.length, tostring(flight.key and data.times[flight.key])))
 end
 
 local function FinishFlight()
 	local duration = GetTime() - flight.startGT
-	local arrived = not flight.early
+	local arrived = flight.key and not flight.early
 		and (flight.toDest == nil or flight.toDest <= ARRIVE_YARDS)
 		and duration > 5
 	if arrived then
@@ -366,12 +391,19 @@ local function Tick()
 		elseif GetTime() - pending.asked > START_WAIT then
 			pending = nil
 		end
+	elseif onTaxi then
+		StartFlight(UnknownRoute())
+		UpdateBar()
 	end
-	if not (flight or pending) then driver:Hide() end
+	if not (flight or pending) and GetTime() > watchUntil then driver:Hide() end
 end
 
-local function Watch()
-	if driver and db.enabled then driver:Show() end
+-- `grace`: keep checking that long even with no flight known yet (control
+-- loss can come a moment before UnitOnTaxi turns true).
+local function Watch(grace)
+	if not (driver and db.enabled) then return end
+	if grace then watchUntil = math.max(watchUntil, GetTime() + grace) end
+	driver:Show()
 end
 
 ---------------------------------------------------------------------------
@@ -381,8 +413,10 @@ local function OnTakeTaxiNode(slot)
 	if not db.enabled then return end
 	local route = ReadRoute(slot)
 	if not route then
-		ns.Trace("flight: couldn't read the route to slot " .. tostring(slot))
-		return
+		route = NameOnlyRoute(slot)
+		ns.Trace("flight: couldn't read the route to slot " .. tostring(slot)
+			.. (route and (", using names only: " .. route.key) or ""))
+		if not route then return end -- the taxi watch still shows an unknown flight
 	end
 	route.asked = GetTime()
 	pending = route
@@ -424,6 +458,9 @@ function M.OnLogin(savedDB)
 			if flight then flight.early = true end
 		end)
 	end
+	-- Catch flights the TakeTaxiNode hook missed.
+	driver:RegisterEvent("PLAYER_CONTROL_LOST")
+	driver:SetScript("OnEvent", function() Watch(3) end)
 	if EditModeManagerFrame then
 		EditModeManagerFrame:HookScript("OnShow", function() ns.Try("flight edit mode", OnEditMode) end)
 		EditModeManagerFrame:HookScript("OnHide", function() ns.Try("flight edit mode", OnEditMode) end)
@@ -431,7 +468,7 @@ function M.OnLogin(savedDB)
 
 	-- A flight that was going on before a /reload.
 	local cur = data.current
-	if type(cur) == "table" and cur.key and cur.startTime then
+	if type(cur) == "table" and (cur.key or cur.unknown) and cur.startTime then
 		flight = cur
 		local elapsed = time() - cur.startTime
 		if math.abs((GetTime() - (cur.startGT or 0)) - elapsed) > 3 then
@@ -442,6 +479,7 @@ function M.OnLogin(savedDB)
 		Watch()
 	else
 		data.current = nil
+		if UnitOnTaxi("player") then Watch(1) end
 	end
 end
 
@@ -450,7 +488,7 @@ function M.OnSettingChanged(savedDB)
 	if not frame then return end
 	ApplyPosition()
 	if db.enabled then
-		if flight then Watch() end
+		if flight then Watch() elseif UnitOnTaxi("player") then Watch(1) end
 	else
 		pending = nil
 	end
