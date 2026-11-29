@@ -55,3 +55,10 @@ files["addons/ForeverDB/"] = {
 		"SLASH_FOREVERDB1", "SLASH_FOREVERDB2",
 	},
 }
+
+files["addons/PartyLedger/"] = {
+	globals = {
+		"PartyLedgerDB",
+		"SLASH_PARTYLEDGER1", "SLASH_PARTYLEDGER2",
+	},
+}
