@@ -35,6 +35,7 @@ local defaults = {
 	pauseWhenScrolled = true,
 	windows = {},   -- [frameName] = false to leave that window alone
 	types = {},     -- [key] = { on = bool, fade = bool, delay = seconds (0 = off) }
+	lootHide = {},  -- [loot kind key] = true to hide those Item Loot lines completely (see Loot.lua)
 }
 
 local function CopyDefaults(src, dst)
@@ -52,6 +53,9 @@ local function InitDB()
 	ChatSweeperDB = ChatSweeperDB or {}
 	local db = ChatSweeperDB
 	CopyDefaults(defaults, db)
+	for _, k in ipairs(ns.LOOT_KINDS) do
+		if db.lootHide[k.key] == nil then db.lootHide[k.key] = false end
+	end
 	for _, section in ipairs(ns.SECTIONS) do
 		for _, e in ipairs(section.entries) do
 			local t = db.types[e.key]
@@ -138,6 +142,7 @@ local function WindowEnabled(frame)
 	local name = frame:GetName()
 	return not (name and ns.db.windows[name] == false)
 end
+ns.WindowEnabled = WindowEnabled
 
 -- Seconds a line stays visible plus its fade-out, per the window's settings.
 local function FadeSeconds(frame)
@@ -193,6 +198,7 @@ local function Remember(frame, typeID, key, status, text)
 	}
 	if #recent > RECENT_MAX then table.remove(recent, 1) end
 end
+ns.Remember = Remember
 
 local function OnAddMessage(frame, text, r, g, b, typeID, accessID, lineTypeID, event, eventArgs)
 	local db = ns.db
@@ -203,6 +209,8 @@ local function OnAddMessage(frame, text, r, g, b, typeID, accessID, lineTypeID, 
 	local key = idToKey[typeID]
 	local setting = key and db.types[key]
 	local status
+	local lootKind = key == "LOOT" and ns.LootKind and ns.LootKind(text)
+	local kindTag = lootKind and (" [" .. ns.lootKindByKey[lootKind].label .. "]") or ""
 	if not key then
 		status = "not tracked"
 	elseif not db.enabled then
@@ -213,7 +221,7 @@ local function OnAddMessage(frame, text, r, g, b, typeID, accessID, lineTypeID, 
 		status = "kept (window excluded)"
 	end
 	if status then
-		Remember(frame, typeID, key, status, text)
+		Remember(frame, typeID, key, status .. kindTag, text)
 		return
 	end
 
@@ -241,7 +249,7 @@ local function OnAddMessage(frame, text, r, g, b, typeID, accessID, lineTypeID, 
 	else
 		status = "delete when faded"
 	end
-	Remember(frame, typeID, key, status, text)
+	Remember(frame, typeID, key, status .. kindTag, text)
 end
 
 local function HookFrame(frame)
@@ -401,7 +409,8 @@ function ns.PrintRecent(n)
 	local lines = {}
 	for i = math.max(1, count - n + 1), count do lines[#lines + 1] = recent[i] end
 	for _, l in ipairs(lines) do
-		local color = l.key and (l.status:find("^delete") and "|cffff8080" or "|cffffff80") or "|cff999999"
+		local color = l.key and (l.status:find("^delete") and "|cffff8080"
+			or l.status:find("^hidden") and "|cffff4040" or "|cffffff80") or "|cff999999"
 		Msg(("  |cff999999%s %s|r %s -> %s%s|r | %s%s|r | %s"):format(
 			l.at, l.frame:GetName() or "?", idToType[l.typeID] or tostring(l.typeID),
 			color, CategoryLabel(l.key), color, l.status, l.text))
@@ -427,6 +436,7 @@ local function PrintDebug()
 	end
 	local loot = TypeID("LOOT")
 	Msg("LOOT type id: " .. tostring(loot) .. " -> " .. tostring(loot and idToKey[loot]))
+	if ns.PrintLootDebug then ns.PrintLootDebug() end
 	Msg("last lines seen (/csweep recent for more):")
 	ns.PrintRecent(8)
 	Msg("last error: " .. tostring(ns.lastErr or "none"))
@@ -499,6 +509,10 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 	elseif event == "PLAYER_LOGIN" then
 		BuildTypeMap()
 		HookAllFrames()
+		if ns.InitLoot then
+			local ok, err = pcall(ns.InitLoot)
+			if not ok then SetError("loot", err) end
+		end
 		if FCF_OpenTemporaryWindow then
 			hooksecurefunc("FCF_OpenTemporaryWindow", function()
 				local ok, err = pcall(HookAllFrames)
