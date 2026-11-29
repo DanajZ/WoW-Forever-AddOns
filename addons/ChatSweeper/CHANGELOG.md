@@ -1,5 +1,6 @@
 # ChatSweeper
 
+- New **Hide loot messages** options: Item Loot lines are now sorted into kinds (Pass, Greed, Disenchant, Transmog, Need, Roll won, Others' loot) using the client's own message text, and each ticked kind is kept out of the cleaned chat windows entirely. All off by default. `/csweep recent` tags loot lines with their kind and shows hidden ones; `/csweep debug` lists each kind and how many lines it hid.
 - Secs boxes show their whole value and take at most 4 digits (9999 s); larger saved values are capped. Saved values no longer look empty after a /reload (they were scrolled out of view, not lost); the boxes are now left-aligned.
 - Fixed Secs values being lost when you closed Settings (or pressed Esc) without pressing Enter first. The value is now saved as you type, and Esc keeps it instead of reverting.
 - Delay boxes no longer select their whole value when clicked; the cursor goes to the end instead.
