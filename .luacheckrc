@@ -62,3 +62,10 @@ files["addons/PartyLedger/"] = {
 		"SLASH_PARTYLEDGER1", "SLASH_PARTYLEDGER2",
 	},
 }
+
+files["addons/FavoriteItems/"] = {
+	globals = {
+		"FavoriteItemsDB",
+		"SLASH_FAVORITEITEMS1", "SLASH_FAVORITEITEMS2",
+	},
+}
