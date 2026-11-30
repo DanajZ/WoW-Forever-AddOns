@@ -15,7 +15,7 @@ function ns.BuildOptions()
 	sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
 	sub:SetWidth(600)
 	sub:SetJustifyH("LEFT")
-	sub:SetText("Click an item in your bags with the key(s) chosen below held down to mark it as a "
+	sub:SetText("Click an item in your bags or bank with the button and key(s) chosen below to mark it as a "
 		.. "favorite (a star appears on it). Favorites can't be sold to a merchant, put on the auction house, or deleted. "
 		.. "You can still put them in your bank. Favorites are shared by all your characters. "
 		.. "/fav help lists slash commands.")
@@ -33,25 +33,69 @@ function ns.BuildOptions()
 
 	local keyLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 	keyLabel:SetPoint("TOPLEFT", cb, "BOTTOMLEFT", 2, -14)
-	keyLabel:SetText("Mark / unmark with: hold")
+	keyLabel:SetText("Mark / unmark with:")
 
-	local dd = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
-	dd:SetPoint("LEFT", keyLabel, "RIGHT", 10, 0)
-	dd:SetWidth(220)
-	dd:SetupMenu(function(_, root)
+	local modDD = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+	modDD:SetPoint("LEFT", keyLabel, "RIGHT", 10, 0)
+	modDD:SetWidth(150)
+	modDD:SetupMenu(function(_, root)
 		for _, m in ipairs(ns.MODIFIERS) do
-			root:CreateRadio(m.text,
+			local radio = root:CreateRadio(m.text,
 				function() return ns.db.clickModifier == m.key end,
-				function() ns.SetModifier(m.key) end)
+				function() ns.SetClick(nil, m.key) end)
+			if not ns.IsValidCombo(ns.db.clickButton, m.key) and radio.SetEnabled then
+				radio:SetEnabled(false)
+			end
+		end
+	end)
+
+	local plus = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	plus:SetPoint("LEFT", modDD, "RIGHT", 8, 0)
+	plus:SetText("+")
+
+	local btnDD = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+	btnDD:SetPoint("LEFT", plus, "RIGHT", 8, 0)
+	btnDD:SetWidth(240)
+	btnDD:SetupMenu(function(_, root)
+		for _, b in ipairs(ns.BUTTONS) do
+			root:CreateRadio(b.text,
+				function() return ns.db.clickButton == b.key end,
+				function()
+					-- Plain left/right click isn't allowed; fall back to Alt.
+					local mod = ns.IsValidCombo(b.key, ns.db.clickModifier) and nil or "ALT"
+					ns.SetClick(b.key, mod)
+				end)
 		end
 	end)
 
 	local keyNote = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-	keyNote:SetPoint("LEFT", dd, "RIGHT", 10, 0)
-	keyNote:SetText("+ left-click a bag item")
+	keyNote:SetPoint("TOPLEFT", keyLabel, "BOTTOMLEFT", 0, -12)
+	keyNote:SetWidth(600)
+	keyNote:SetJustifyH("LEFT")
+
+	local only = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+	only:SetPoint("TOPLEFT", keyNote, "BOTTOMLEFT", -4, -10)
+	only:SetSize(24, 24)
+	local onlyLabel = only:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	onlyLabel:SetPoint("LEFT", only, "RIGHT", 2, 0)
+	onlyLabel:SetText("The mark click only marks (doesn't also split stacks, link the item, ...)")
+	only:SetScript("OnClick", function(self)
+		ns.SetSuppress(self:GetChecked())
+	end)
+	local onlyNote = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	onlyNote:SetPoint("TOPLEFT", only, "BOTTOMLEFT", 28, -2)
+	onlyNote:SetWidth(572)
+	onlyNote:SetJustifyH("LEFT")
+	onlyNote:SetText("Only on item slots in your bags and bank, and only while exactly the keys above are held. "
+		.. "Anywhere else the click works as usual. Middle-click and mouse buttons 4/5 never do anything else on item slots.")
+
+	local bindNote = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	bindNote:SetPoint("TOPLEFT", onlyNote, "BOTTOMLEFT", -28, -16)
+	bindNote:SetWidth(600)
+	bindNote:SetJustifyH("LEFT")
 
 	local count = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	count:SetPoint("TOPLEFT", keyLabel, "BOTTOMLEFT", 0, -22)
+	count:SetPoint("TOPLEFT", bindNote, "BOTTOMLEFT", 0, -22)
 
 	local listBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
 	listBtn:SetSize(140, 22)
@@ -62,7 +106,14 @@ function ns.BuildOptions()
 	function ns.RefreshOptions()
 		cb:SetChecked(ns.db.enabled and true or false)
 		count:SetText(("Favorites: %d"):format(ns.NumFavorites()))
-		if dd.GenerateMenu then dd:GenerateMenu() end
+		if modDD.GenerateMenu then modDD:GenerateMenu() end
+		if btnDD.GenerateMenu then btnDD:GenerateMenu() end
+		keyNote:SetText(ns.DescribeToggle())
+		only:SetChecked(ns.db.suppressOther and true or false)
+		local key = ns.BindingKey()
+		bindNote:SetText(("Any keyboard key or combination: bind \"Mark / unmark the item under the mouse\" in "
+			.. "Options > Keybindings > AddOns > FavoriteItems. Current key: %s"):format(
+			key and (NORMAL_FONT_COLOR:WrapTextInColorCode(key)) or GRAY_FONT_COLOR:WrapTextInColorCode("not bound")))
 	end
 	panel:SetScript("OnShow", ns.RefreshOptions)
 	ns.RefreshOptions()
