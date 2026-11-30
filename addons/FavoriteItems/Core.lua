@@ -46,15 +46,28 @@ end
 ---------------------------------------------------------------------------
 local defaults = {
 	enabled = false,  -- master switch; off until the player turns it on (/fav on)
-	clickModifier = "ALT",  -- key(s) held while left-clicking a bag item to toggle it; see ns.MODIFIERS
+	clickButton = "LeftButton",  -- mouse button that toggles a favorite; see ns.BUTTONS ("OFF" = binding/slash only)
+	clickModifier = "ALT",  -- key(s) held with that button; see ns.MODIFIERS
+	suppressOther = false,  -- block the click's normal Blizzard action on bag/bank items while marking
 	favorites = {},   -- [itemID] = true (account-wide)
 }
 
 ---------------------------------------------------------------------------
--- Toggle click modifier
+-- Toggle click: mouse button + modifier keys
 ---------------------------------------------------------------------------
--- Left-click only: modified right-clicks also use/sell the item in Blizzard's handler.
+ns.BUTTONS = {
+	{ key = "LeftButton",   text = "Left-click",   short = "click", blizzard = true },
+	{ key = "RightButton",  text = "Right-click",  short = "right-click", blizzard = true },
+	{ key = "MiddleButton", text = "Middle-click", short = "middle-click" },
+	{ key = "Button4",      text = "Mouse button 4", short = "mouse button 4" },
+	{ key = "Button5",      text = "Mouse button 5", short = "mouse button 5" },
+	{ key = "OFF",          text = "Off (key binding or slash command only)", off = true },
+}
+local buttonByKey = {}
+for _, b in ipairs(ns.BUTTONS) do buttonByKey[b.key] = b end
+
 ns.MODIFIERS = {
+	{ key = "NONE",           text = "None",             none = true },
 	{ key = "ALT",            text = "Alt",              alt = true },
 	{ key = "CTRL",           text = "Ctrl",             ctrl = true },
 	{ key = "SHIFT",          text = "Shift",            shift = true },
@@ -62,7 +75,6 @@ ns.MODIFIERS = {
 	{ key = "ALT-SHIFT",      text = "Alt+Shift",        alt = true, shift = true },
 	{ key = "CTRL-SHIFT",     text = "Ctrl+Shift",       ctrl = true, shift = true },
 	{ key = "ALT-CTRL-SHIFT", text = "Ctrl+Alt+Shift",   alt = true, ctrl = true, shift = true },
-	{ key = "NONE",           text = "None (slash command only)", none = true },
 }
 local modifierByKey = {}
 for _, m in ipairs(ns.MODIFIERS) do modifierByKey[m.key] = m end
@@ -72,13 +84,29 @@ local function CurrentModifier()
 end
 ns.CurrentModifier = CurrentModifier
 
+local function CurrentButton()
+	return buttonByKey[ns.db and ns.db.clickButton] or buttonByKey.LeftButton
+end
+ns.CurrentButton = CurrentButton
+
+-- A plain left/right click with no modifier would take over normal item clicks.
+function ns.IsValidCombo(buttonKey, modifierKey)
+	local b, m = buttonByKey[buttonKey], modifierByKey[modifierKey]
+	if not b or not m then return false end
+	return not (b.blizzard and m.none)
+end
+
 -- Accepts "alt", "ctrl+alt", "shift-ctrl", "control alt", "none", ... in any order.
+-- Returns nil when no modifier word is in the text (and it isn't "none").
 function ns.ParseModifier(text)
 	text = (text or ""):lower()
-	if text == "none" or text == "off" then return "NONE" end
 	local alt = text:find("alt") ~= nil
 	local ctrl = text:find("ctrl") ~= nil or text:find("control") ~= nil
 	local shift = text:find("shift") ~= nil
+	if not (alt or ctrl or shift) then
+		if text:find("none") then return "NONE" end
+		return nil
+	end
 	for _, m in ipairs(ns.MODIFIERS) do
 		if not m.none and (m.alt or false) == alt and (m.ctrl or false) == ctrl and (m.shift or false) == shift then
 			return m.key
@@ -86,21 +114,65 @@ function ns.ParseModifier(text)
 	end
 end
 
--- True when `button` with the keys held right now is the toggle click.
--- The held keys must match exactly, so Ctrl+Alt+click doesn't also count as Alt+click.
-function ns.ClickMatches(button)
+-- "left", "right", "middle", "button4", "4", "mouse5", "off" -> button key.
+function ns.ParseButton(text)
+	text = (text or ""):lower()
+	if text:find("off") then return "OFF" end
+	if text:find("left") then return "LeftButton" end
+	if text:find("right") then return "RightButton" end
+	if text:find("middle") or text:find("button3") or text:find("mouse3") then return "MiddleButton" end
+	if text:find("4") then return "Button4" end
+	if text:find("5") then return "Button5" end
+end
+
+-- True when exactly the chosen modifier keys are held right now.
+function ns.ModifiersMatch()
 	local m = CurrentModifier()
-	if m.none or button ~= "LeftButton" then return false end
 	return (IsAltKeyDown() and true or false) == (m.alt or false)
 		and (IsControlKeyDown() and true or false) == (m.ctrl or false)
 		and (IsShiftKeyDown() and true or false) == (m.shift or false)
 end
 
--- "Ctrl+Alt+click" or "/fav remove", for messages.
+-- True when `button` with the keys held right now is the toggle click.
+-- The held keys must match exactly, so Ctrl+Alt+click doesn't also count as Alt+click.
+function ns.ClickMatches(button)
+	local b = CurrentButton()
+	if b.off or button ~= b.key then return false end
+	return ns.ModifiersMatch()
+end
+
+-- True while a click on a bag/bank item should only toggle the favorite: the
+-- option is on, the toggle uses a button Blizzard handles, and the keys are held.
+function ns.SuppressActive()
+	if not ns.IsEnabled() or not ns.db.suppressOther then return false end
+	local b = CurrentButton()
+	return b.blizzard and ns.ModifiersMatch() or false
+end
+
+local BINDING = "FAVORITEITEMS_TOGGLE"
+ns.BINDING = BINDING
+
+-- The key bound to "toggle favorite under mouse", if any.
+function ns.BindingKey()
+	local key = GetBindingKey and GetBindingKey(BINDING)
+	if key and GetBindingText then return GetBindingText(key) end
+	return key
+end
+
+-- "Ctrl+Alt+click", "Middle-click", "press F over it" or "/fav remove", for messages.
+function ns.ClickText()
+	local b, m = CurrentButton(), CurrentModifier()
+	if b.off then return nil end
+	if m.none then return b.text end
+	return m.text .. "+" .. b.short
+end
+
 function ns.ClickHint()
-	local m = CurrentModifier()
-	if m.none then return "/fav remove <item>" end
-	return m.text .. "+click"
+	local text = ns.ClickText()
+	if text then return text end
+	local key = ns.BindingKey()
+	if key then return "Press " .. key .. " over it" end
+	return "/fav remove <item>"
 end
 
 local function CopyDefaults(src, dst)
@@ -116,12 +188,21 @@ end
 
 local function InitDB()
 	if type(FavoriteItemsDB) ~= "table" then FavoriteItemsDB = {} end
+	-- Before clickButton existed, clickModifier "NONE" meant "no click, slash only".
+	if FavoriteItemsDB.clickButton == nil and FavoriteItemsDB.clickModifier == "NONE" then
+		FavoriteItemsDB.clickButton = "OFF"
+		FavoriteItemsDB.clickModifier = defaults.clickModifier
+	end
 	CopyDefaults(defaults, FavoriteItemsDB)
 	-- Drop anything that isn't [number] = true (hand edits, older shapes).
 	for k, v in pairs(FavoriteItemsDB.favorites) do
 		if type(k) ~= "number" or v ~= true then FavoriteItemsDB.favorites[k] = nil end
 	end
 	if not modifierByKey[FavoriteItemsDB.clickModifier] then FavoriteItemsDB.clickModifier = defaults.clickModifier end
+	if not buttonByKey[FavoriteItemsDB.clickButton] then FavoriteItemsDB.clickButton = defaults.clickButton end
+	if not ns.IsValidCombo(FavoriteItemsDB.clickButton, FavoriteItemsDB.clickModifier) then
+		FavoriteItemsDB.clickModifier = defaults.clickModifier
+	end
 	ns.db = FavoriteItemsDB
 end
 
@@ -163,6 +244,7 @@ ns.ItemText = ItemText
 
 local function Changed()
 	if ns.RefreshBags then ns.Try("refresh bags", ns.RefreshBags) end
+	if ns.RefreshAuctionator then ns.Try("refresh auctionator", ns.RefreshAuctionator) end
 	if ns.RefreshOptions then ns.Try("refresh options", ns.RefreshOptions) end
 end
 ns.Changed = Changed
@@ -219,8 +301,7 @@ local function PrintList()
 	for id in pairs(ns.db.favorites) do ids[#ids + 1] = id end
 	table.sort(ids)
 	if #ids == 0 then
-		ns.Msg(("no favorites yet. %s an item in your bags, or /fav add <shift-click an item>.")
-			:format(ns.CurrentModifier().none and "Use" or ns.ClickHint()))
+		ns.Msg("no favorites yet: " .. ns.DescribeToggle() .. " Or /fav add <shift-click an item>.")
 		return
 	end
 	ns.Msg(("%d favorite(s):"):format(#ids))
@@ -232,10 +313,14 @@ end
 local function PrintDebug()
 	local db = ns.db
 	ns.Msg("debug:")
-	ns.Msg(("  enabled=%s  favorites=%d  clickModifier=%s  tooltipHooked=%s"):format(
-		tostring(db.enabled), NumFavorites(), tostring(db.clickModifier), tostring(ns.tooltipHooked)))
+	ns.Msg(("  enabled=%s  favorites=%d  tooltipHooked=%s"):format(
+		tostring(db.enabled), NumFavorites(), tostring(ns.tooltipHooked)))
+	ns.Msg(("  clickButton=%s  clickModifier=%s  suppressOther=%s  suppressActive=%s  binding=%s"):format(
+		tostring(db.clickButton), tostring(db.clickModifier), tostring(db.suppressOther),
+		tostring(ns.SuppressActive()), tostring(ns.BindingKey())))
 	if ns.DebugProtect then ns.DebugProtect() end
 	if ns.DebugBags then ns.DebugBags() end
+	if ns.DebugAuctionator then ns.DebugAuctionator() end
 	local any = false
 	for where, err in pairs(ns.errors) do
 		any = true
@@ -244,31 +329,57 @@ local function PrintDebug()
 	if not any then ns.Msg("  no errors") end
 end
 
+local function DescribeToggle()
+	local text = ns.ClickText()
+	local key = ns.BindingKey()
+	if text and key then
+		return ("%s an item in your bags or bank (or press %s over it) to mark or unmark it."):format(text, key)
+	elseif text then
+		return ("%s an item in your bags or bank to mark or unmark it."):format(text)
+	elseif key then
+		return ("press %s over an item to mark or unmark it."):format(key)
+	end
+	return "click marking is off: use /fav add and /fav remove, or set a key binding."
+end
+ns.DescribeToggle = DescribeToggle
+
 local function Help()
 	ns.Msg("/fav  (options)")
 	ns.Msg("/fav on | off  (turn protection on or off)")
 	ns.Msg("/fav add <item link or id>  (mark a favorite; shift-click the item into chat)")
 	ns.Msg("/fav remove <item link or id>  (unmark it)")
 	ns.Msg("/fav list  (show all favorites)")
-	ns.Msg("/fav key <alt | ctrl | shift | ctrl+alt | alt+shift | ctrl+shift | ctrl+alt+shift | none>  (toggle click)")
+	ns.Msg("/fav key <keys + button>  (toggle click, e.g. alt+shift+left, middle, ctrl+button4, off)")
+	ns.Msg("/fav only on | off  (the toggle click only marks; it doesn't also split, link, ... the item)")
 	ns.Msg("/fav debug  (internal state)")
-	if ns.CurrentModifier().none then
-		ns.Msg("Bag click marking is off (key = none); use /fav add and /fav remove.")
-	else
-		ns.Msg(("In your bags: %s an item to mark or unmark it."):format(ns.ClickHint()))
-	end
+	ns.Msg("Any keyboard key: Options > Keybindings > AddOns > FavoriteItems.")
+	ns.Msg(DescribeToggle())
 end
 
-local function SetModifier(key)
-	ns.db.clickModifier = key
-	if ns.CurrentModifier().none then
-		ns.Msg("bag click marking off. Use /fav add and /fav remove.")
-	else
-		ns.Msg(("toggle click is now %s on an item in your bags."):format(ns.ClickHint()))
+-- Sets the toggle click; nil keeps that part. Refuses plain left/right click.
+local function SetClick(buttonKey, modifierKey)
+	buttonKey = buttonKey or ns.db.clickButton
+	modifierKey = modifierKey or ns.db.clickModifier
+	if not ns.IsValidCombo(buttonKey, modifierKey) then
+		ns.Msg("a plain left- or right-click would replace normal item clicks. Pick a modifier key, or another mouse button.")
+		Changed()
+		return false
 	end
+	ns.db.clickButton = buttonKey
+	ns.db.clickModifier = modifierKey
+	ns.Msg(DescribeToggle())
+	Changed()
+	return true
+end
+ns.SetClick = SetClick
+
+function ns.SetSuppress(on)
+	ns.db.suppressOther = on and true or false
+	ns.Msg(ns.db.suppressOther
+		and "the toggle click now only marks favorites on bag and bank items (no split stack, link, ...)."
+		or "the toggle click also does its normal action again.")
 	Changed()
 end
-ns.SetModifier = SetModifier
 
 SLASH_FAVORITEITEMS1 = "/fav"
 SLASH_FAVORITEITEMS2 = "/favoriteitems"
@@ -281,8 +392,7 @@ SlashCmdList["FAVORITEITEMS"] = function(msg)
 	if cmd == "on" or cmd == "off" then
 		ns.db.enabled = (cmd == "on")
 		ns.Msg(ns.db.enabled
-			and ("protection on. %s items in your bags to mark them as favorites."):format(
-				ns.CurrentModifier().none and "Use /fav add on" or ns.ClickHint())
+			and ("protection on. " .. DescribeToggle())
 			or "protection off. Your favorites are kept, but nothing is blocked.")
 		Changed()
 	elseif cmd == "add" or cmd == "remove" or cmd == "del" then
@@ -296,14 +406,23 @@ SlashCmdList["FAVORITEITEMS"] = function(msg)
 		if cmd == "add" and not ns.db.enabled then
 			ns.Msg("note: protection is off. Type /fav on to enable it.")
 		end
-	elseif cmd == "key" then
-		local key = ns.ParseModifier(rest)
-		if rest == "" or not key then
-			ns.Msg(("toggle click is %s."):format(ns.CurrentModifier().none and "off" or ns.ClickHint()))
-			ns.Msg("usage: /fav key <alt | ctrl | shift | ctrl+alt | alt+shift | ctrl+shift | ctrl+alt+shift | none>")
+	elseif cmd == "key" or cmd == "button" then
+		local buttonKey, modifierKey = ns.ParseButton(rest), ns.ParseModifier(rest)
+		if rest == "" or not (buttonKey or modifierKey) then
+			ns.Msg(DescribeToggle())
+			ns.Msg("usage: /fav key <keys + button>, e.g. alt, ctrl+shift+left, middle, alt+button4, none+middle, off")
 			return
 		end
-		SetModifier(key)
+		-- A button without modifier words ("middle") means no modifier keys.
+		if buttonKey and not modifierKey and buttonKey ~= "OFF" then modifierKey = "NONE" end
+		SetClick(buttonKey, modifierKey)
+	elseif cmd == "only" then
+		rest = rest:lower()
+		if rest == "on" or rest == "off" then
+			ns.SetSuppress(rest == "on")
+		else
+			ns.Msg(("only-mark is %s. usage: /fav only on | off"):format(ns.db.suppressOther and "on" or "off"))
+		end
 	elseif cmd == "list" then
 		PrintList()
 	elseif cmd == "debug" then
@@ -313,6 +432,31 @@ SlashCmdList["FAVORITEITEMS"] = function(msg)
 	else
 		if ns.OpenOptions then ns.OpenOptions() else Help() end
 	end
+end
+
+---------------------------------------------------------------------------
+-- Key binding (Bindings.xml): toggle the item under the mouse
+---------------------------------------------------------------------------
+BINDING_HEADER_FAVORITEITEMS = "FavoriteItems"
+BINDING_NAME_FAVORITEITEMS_TOGGLE = "Mark / unmark the item under the mouse as a favorite"
+
+-- The only global table: Bindings.xml calls FavoriteItems.ToggleUnderMouse().
+FavoriteItems = {}
+function FavoriteItems.ToggleUnderMouse()
+	if not ns.db then return end
+	ns.Try("binding", function()
+		if not ns.IsEnabled() then
+			ns.Msg("protection is off. Type /fav on first.")
+			return
+		end
+		local itemID, link
+		if ns.ItemUnderMouse then itemID, link = ns.ItemUnderMouse() end
+		if itemID then
+			ns.ToggleFavorite(itemID, link)
+		else
+			ns.Msg("point at an item (in your bags, bank or a tooltip) and press the key again.")
+		end
+	end)
 end
 
 ---------------------------------------------------------------------------
@@ -328,6 +472,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 		ns.Try("tooltip hook", HookTooltips)
 		if ns.InitProtect then ns.Try("init protect", ns.InitProtect) end
 		if ns.InitBags then ns.Try("init bags", ns.InitBags) end
+		if ns.InitAuctionator then ns.Try("init auctionator", ns.InitAuctionator) end
 		if ns.BuildOptions then ns.Try("options", ns.BuildOptions) end
 	end
 end)

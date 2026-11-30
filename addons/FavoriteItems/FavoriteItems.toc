@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: FavoriteItems
-## Notes: Mark items as favorites (Alt+click in your bags). Favorites can't be sold, put on the auction house or deleted, but can still go in the bank.
+## Notes: Mark items as favorites (Alt+click in your bags or bank, or a click/key of your choice). Favorites can't be sold, put on the auction house or deleted, but can still go in the bank.
 ## Author: Danaj
 ## Version: @project-version@
 ## SavedVariables: FavoriteItemsDB
@@ -9,4 +9,5 @@
 Core.lua
 Protect.lua
 Bags.lua
+Auctionator.lua
 Options.lua
