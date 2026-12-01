@@ -218,7 +218,9 @@
         "StaticPopup_Hide",
         "UIErrorsFrame",
         "ContainerFrameItemButton_CalculateItemTooltipAnchors",
-        "ContainerFrameContainer"
+        "ContainerFrameContainer",
+        "BankPanel",
+        "BankFrame"
     ],
     "Lua.type.weakUnionCheck": true
 }
