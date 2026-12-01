@@ -22,7 +22,7 @@ local MAX_CHAT_BYTES = 255  -- longest chat message the server accepts
 
 ns.ALERT_PREFIX = ALERT_PREFIX
 ns.ICON = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" -- also ## IconTexture in the TOC
-ns.stats = { scans = 0, private = 0, party = 0, rolls = 0, renames = 0 }
+ns.stats = { scans = 0, private = 0, party = 0, renames = 0 }
 
 local function Msg(text) print(PREFIX .. text) end
 ns.Msg = Msg
@@ -66,8 +66,7 @@ ns.IsPending = IsPending
 ---------------------------------------------------------------------------
 -- Saved variables
 ---------------------------------------------------------------------------
--- {name} full name ("Ana Bell"), {reason} the reason you typed, {needs} how many
--- Need rolls PartyLedger saw from them, {class}, {level}.
+-- {name} full name ("Ana Bell"), {reason} the reason you typed, {class}, {level}.
 ns.DEFAULT_TEMPLATES = {
 	"Heads up: {name} rolled Need on everything the last time I grouped with them. I won't group with them again.",
 	"Warning: {name} has stolen loot before ({reason}). Do not party with them.",
@@ -113,8 +112,7 @@ local function InitDB()
 		if type(p) ~= "table" or not (IsPlayerGUID(guid) or IsPending(guid)) then
 			db.players[guid] = nil
 		else
-			if type(p.rolls) ~= "table" then p.rolls = {} end
-			for _, k in ipairs({ "need", "greed", "pass" }) do p.rolls[k] = tonumber(p.rolls[k]) or 0 end
+			p.rolls, p.needItems = nil, nil -- loot roll tracking was removed
 			if type(p.flag) == "table" then
 				local f = p.flag
 				if f.mode ~= "party" then f.mode = "private" end
@@ -155,14 +153,6 @@ function ns.DisplayName(p)
 	if not p.name then return "?" end
 	local s = Surname(p)
 	return s and (p.name .. " " .. s) or p.name
-end
-
--- The ways a name can be written: "Ana", "Ana Bell", "Ana-Bell".
-function ns.NameForms(p)
-	if not p.name then return {} end
-	local s = Surname(p)
-	if not s then return { p.name } end
-	return { p.name, p.name .. " " .. s, p.name .. "-" .. s }
 end
 
 function ns.ClassColored(p, text)
@@ -243,7 +233,7 @@ function ns.UpdateRecord(guid, info, now)
 	-- Someone you added by name: their record moves to this GUID.
 	if not p and ns.LinkPending(guid, info) then return players[guid] end
 	if not p then
-		p = { first = now, groups = 0, rolls = { need = 0, greed = 0, pass = 0 } }
+		p = { first = now, groups = 0 }
 		players[guid] = p
 	end
 	if info and info.name then
@@ -299,7 +289,6 @@ function ns.AddByName(text)
 		first = now,
 		last = now,
 		groups = 0,
-		rolls = { need = 0, greed = 0, pass = 0 },
 	}
 	if ns.RefreshUI then ns.RefreshUI() end
 	return key, false
@@ -364,13 +353,12 @@ local function Truncate(s, n)
 	return (s:sub(1, n):gsub("[\192-\255][\128-\191]*$", ""))
 end
 
--- Fills in {name}, {reason}, {needs}, {class}, {level}. Unknown {words} stay as typed.
+-- Fills in {name}, {reason}, {class}, {level}. Unknown {words} stay as typed.
 function ns.Expand(text, p)
 	local f = p.flag or {}
 	local vars = {
 		name = ns.DisplayName(p),
 		reason = (f.reason and f.reason ~= "") and f.reason or "no reason given",
-		needs = tostring(p.rolls and p.rolls.need or 0),
 		class = ns.ClassName(p),
 		level = p.level and tostring(p.level) or "?",
 	}
@@ -470,8 +458,7 @@ end
 ---------------------------------------------------------------------------
 local present = {}       -- [guid] = unit token at the last scan
 local alerted = {}       -- [guid] = true once warned while in this group
-local rosterByName = {}  -- every NameForms() spelling = guid of group members (loot lines)
-ns.present, ns.alerted, ns.rosterByName = present, alerted, rosterByName
+ns.present, ns.alerted = present, alerted
 
 local function GroupUnits()
 	local units = {}
@@ -497,7 +484,6 @@ local function Scan()
 		before = db.lastRoster
 		firstScan = false
 	end
-	wipe(rosterByName)
 	for _, unit in ipairs(GroupUnits()) do
 		if not UnitIsUnit(unit, "player") then
 			local guid, info = ReadUnit(unit)
@@ -513,9 +499,6 @@ local function Scan()
 						local zone = GetRealZoneText and GetRealZoneText()
 						if Readable(zone) and zone ~= "" then p.zone = zone end
 					end
-				end
-				if p and p.name then
-					for _, form in ipairs(ns.NameForms(p)) do rosterByName[form] = guid end
 				end
 				if p and p.flag and info and not alerted[guid] then toAlert[#toAlert + 1] = guid end
 			end
@@ -591,8 +574,8 @@ local function PrintDebug()
 		db.partySend == "chatbox" and "put in chat box" or "send automatically", math.floor(db.partyCooldown / 60),
 		db.defaultMode, db.defaultTemplate, #db.templates))
 	Msg(("added by name, not seen yet: %d"):format(pending))
-	Msg(("players recorded: %d, flagged: %d | scans: %d | warnings: %d private, %d group | Need/Greed/Pass lines counted: %d | renames seen: %d")
-		:format(total, flagged, s.scans, s.private, s.party, s.rolls, s.renames))
+	Msg(("players recorded: %d, flagged: %d | scans: %d | warnings: %d private, %d group | renames seen: %d")
+		:format(total, flagged, s.scans, s.private, s.party, s.renames))
 	Msg(("group channel: %s | realm: %s | SendChatMessage: %s | OpenChat: %s"):format(
 		tostring(ns.GroupChannel()), MyRealm(),
 		tostring((C_ChatInfo and C_ChatInfo.SendChatMessage and "C_ChatInfo") or (SendChatMessage and "global") or "missing"),
@@ -605,7 +588,6 @@ local function PrintDebug()
 			p and p.flag and (" |cffff4040flagged (" .. p.flag.mode .. ")|r" .. (alerted[guid] and ", warned" or "")) or ""))
 	end
 	if not any then Msg("  (no other group members)") end
-	if ns.PrintLootDebug then ns.PrintLootDebug() end
 	Msg("last error: " .. tostring(ns.lastErr or "none"))
 end
 
@@ -693,7 +675,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
 	if event == "ADDON_LOADED" then
 		if ... == ADDON_NAME then InitDB() end
 	elseif event == "PLAYER_LOGIN" then
-		for _, step in ipairs({ "InitLoot", "InitIntegrations", "BuildOptions" }) do
+		for _, step in ipairs({ "InitIntegrations", "BuildOptions" }) do
 			if ns[step] then ns.SafeCall(step, ns[step]) end
 		end
 		self:RegisterEvent("GROUP_ROSTER_UPDATE")

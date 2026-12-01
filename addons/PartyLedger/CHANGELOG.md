@@ -1,5 +1,6 @@
 # PartyLedger
 
+- Removed loot roll tracking: PartyLedger no longer reads loot chat lines, the player panel no longer shows "Loot rolls seen" or "Last Need rolls", and the `{needs}` message placeholder is gone (a custom message that still contains it shows it as typed). Roll counts already saved are deleted on load.
 - Add players by name: the new **Add player** button (top of the window, also in the gear menu) or `/pledger add First Surname`. They're listed as "not seen yet" and can be flagged and noted right away. The first time they're in your group, invite you, or you mouse over or right-click them, PartyLedger finds their character ID and tracks them by it from then on (flag warnings work from that first meeting).
 - The warning message box is now two lines tall so the whole message is visible while you edit it, and the flag fields no longer leave a gap above "Message" when the hint is one line.
 - Clearer player panel: sections divided by lines, a short explanation under "Flag this player", the private note right below the flag in a multi-line box (saved as you type, 500 characters), "Forget player" moved to the top next to the name, and hints in the Reason box. Names now show as the game shows them, with the surname ("Ana Bell" instead of "Ana-Bell"), in the window, chat warnings and group messages. The info line shows race instead of the surname.
