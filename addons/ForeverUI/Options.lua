@@ -542,18 +542,6 @@ local function BuildWorldMap(page, db)
 		get = function() return ldb.iconSize end, set = function(v) ldb.iconSize = v; LChanged() end },
 		{ label = "Minimap icon size", min = 8, max = 24, step = 1, fmt = "%s: %d px",
 		get = function() return ldb.minimapIconSize end, set = function(v) ldb.minimapIconSize = v; LChanged() end })
-
-	local Z = ns.MapZoom
-	local zdb = db[Z.key]
-	local function ZChanged() ns.SettingChanged(Z) end
-	page:Section(Z, "Map zoom (experimental)",
-		"Lets zone and city maps zoom in further than Blizzard allows; the map art gets blurrier past Blizzard's limit. "
-		.. "Changes apply the next time the map opens or changes zone. Experimental: if shift-clicking the waypoint pin "
-		.. "to copy /way gets blocked, turn this off and /reload.")
-	page:Check("Let the world map zoom in further", 0,
-		function() return zdb.enabled end, function(v) zdb.enabled = v; ZChanged() end)
-	page:Sliders({ label = "Deepest zoom", min = 150, max = 400, step = 50, fmt = "%s: %d%%",
-		get = function() return zdb.maxZoom end, set = function(v) zdb.maxZoom = v; ZChanged() end })
 end
 
 local TABS = {
