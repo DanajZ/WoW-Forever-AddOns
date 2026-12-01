@@ -200,13 +200,6 @@ local function InfoText(guid, p)
 		lines[#lines + 1] = "Added " .. FormatDate(p.first) .. " (not grouped with you while recording)"
 	end
 	if ns.present[guid] then lines[#lines + 1] = GREEN_FONT_COLOR:WrapTextInColorCode("In your group now") end
-	local r = p.rolls or {}
-	lines[#lines + 1] = ("Loot rolls seen: Need %d  ·  Greed %d  ·  Pass %d"):format(r.need or 0, r.greed or 0, r.pass or 0)
-	if p.needItems and #p.needItems > 0 then
-		local items = {}
-		for i = 1, math.min(3, #p.needItems) do items[i] = p.needItems[i].link end
-		lines[#lines + 1] = "Last Need rolls: " .. table.concat(items, ", ")
-	end
 	if p.oldNames and #p.oldNames > 0 then
 		local names = {}
 		for i, old in ipairs(p.oldNames) do names[i] = old.name end
@@ -435,7 +428,7 @@ local function BuildDetail()
 		RefreshDetail()
 	end)
 	detail.Message = msg.EditBox
-	local ph = Label(ff, "Edit to customise. {name} {reason} {needs} {class} {level} are filled in.", "GameFontDisableSmall")
+	local ph = Label(ff, "Edit to customise. {name} {reason} {class} {level} are filled in.", "GameFontDisableSmall")
 	ph:SetPoint("TOPLEFT", msg, "BOTTOMLEFT", -6, -7)
 
 	detail.Preview = Label(ff, "", "GameFontHighlightSmall")

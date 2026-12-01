@@ -115,8 +115,8 @@ function ns.BuildOptions()
 	-- Modules ------------------------------------------------------------
 	Header("What PartyLedger does")
 	Check("Record everyone I group with",
-		"Saves each party and raid member: name, class, level, when and where you grouped, and how often "
-		.. "they rolled Need, Greed or Pass. Flagged players are always kept up to date.",
+		"Saves each party and raid member: name, class, level, and when and where you grouped. "
+		.. "Flagged players are always kept up to date.",
 		"history", function() ns.QueueScan(0.2) end)
 	Check("Warn me about flagged players",
 		"When a flagged player is in your group (they join yours or you join theirs) or invites you, "
@@ -166,8 +166,8 @@ function ns.BuildOptions()
 
 	-- Templates ----------------------------------------------------------
 	Header("Message templates")
-	Text("{name} becomes their full name (first name and surname), {reason} the reason you typed, {needs} how many Need rolls PartyLedger saw "
-		.. "from them, {class} and {level} their class and level. Group chat messages are cut at 255 characters.",
+	Text("{name} becomes their full name (first name and surname), {reason} the reason you typed, "
+		.. "{class} and {level} their class and level. Group chat messages are cut at 255 characters.",
 		"GameFontHighlightSmall", 16, 600)
 	y = y - 34
 

@@ -7,7 +7,6 @@
 ## IconTexture: Interface\Icons\INV_Misc_Bone_HumanSkull_01
 
 Core.lua
-Loot.lua
 Integrations.lua
 UI.lua
 Options.lua
