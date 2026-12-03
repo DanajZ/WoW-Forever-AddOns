@@ -33,12 +33,14 @@ local ROLES = {
 	{ key = "professionTrainer", bit = 8,   filter = 128,     name = "MINIMAP_TRACKING_TRAINER_PROFESSION", fallback = "Profession Trainer", icon = "Interface\\Minimap\\Tracking\\Profession" },
 	{ key = "stablemaster",      bit = 256, filter = 2048,    name = "MINIMAP_TRACKING_STABLEMASTER",       fallback = "Stable Master",      icon = "Interface\\Minimap\\Tracking\\StableMaster" },
 	{ key = "battlemaster",      bit = 512, filter = 4,       name = "MINIMAP_TRACKING_BATTLEMASTER",       fallback = "Battlemaster",       icon = "Interface\\Minimap\\Tracking\\BattleMaster" },
+	-- No minimap tracking type for these: Blizzard's graveyard map icon (the scenario tracker uses it too).
+	{ key = "spiritHealer",      bit = 1024,                  name = "SPIRIT_HEALER",                       fallback = "Spirit Healer",      icon = "Interface\\Icons\\Spell_Holy_Resurrection", atlas = "poi-graveyard-neutral", optIn = true },
 	{ key = "repair",            bit = 2,   filter = 512,     name = "MINIMAP_TRACKING_REPAIR",             fallback = "Repair",             icon = "Interface\\Minimap\\Tracking\\Repair" },
 	{ key = "vendor",            bit = 1,                     name = "MERCHANT",                            fallback = "Vendor",             icon = "Interface\\GossipFrame\\VendorGossipIcon" },
 }
 
 local showDefaults = {}
-for _, r in ipairs(ROLES) do showDefaults[r.key] = true end
+for _, r in ipairs(ROLES) do showDefaults[r.key] = not r.optIn end -- kinds added later start off
 
 local M = {
 	key = "mapNpcs",
@@ -110,6 +112,20 @@ end
 
 function M.RoleIcon(role)
 	return (RoleInfo(role))
+end
+
+local function HasAtlas(atlas)
+	return atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) ~= nil
+end
+
+-- Puts a role's icon on a texture: its atlas when it has one, else the tracking icon.
+function M.SetRoleIcon(tex, role)
+	if HasAtlas(role.atlas) then
+		tex:SetAtlas(role.atlas, false)
+	else
+		tex:SetTexture(M.RoleIcon(role))
+		tex:SetTexCoord(0, 1, 0, 1) -- a reused pin may have had an atlas's coords
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -190,7 +206,7 @@ local function Draw()
 				local pin = AcquirePin(used)
 				pin.npc = npc
 				pin.mapX, pin.mapY = points[i + 1] / 10, points[i + 2] / 10
-				pin.Texture:SetTexture(M.RoleIcon(role))
+				M.SetRoleIcon(pin.Texture, role)
 				pin:SetSize(size, size)
 				pin:ClearAllPoints()
 				pin:SetPoint("CENTER", canvas, "TOPLEFT", w * pin.mapX / 100, -h * pin.mapY / 100)
@@ -222,14 +238,14 @@ local function ToggleRole(role)
 end
 
 local function CreateCheckboxWithIcon(root, role)
-	local texture, name = RoleInfo(role)
+	local _, name = RoleInfo(role)
 	local desc = root:CreateCheckbox(name, IsRoleShown, ToggleRole, role)
 	-- Icon on the right, as the minimap tracking menu does.
 	desc:AddInitializer(function(btn)
 		local icon = btn:AttachTexture()
 		icon:SetSize(20, 20)
 		icon:SetPoint("RIGHT")
-		icon:SetTexture(texture)
+		M.SetRoleIcon(icon, role)
 		local fontString = btn.fontString
 		fontString:SetPoint("RIGHT", icon, "LEFT")
 		return fontString:GetUnboundedStringWidth() + 60, 20

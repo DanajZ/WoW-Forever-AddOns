@@ -516,7 +516,7 @@ local function BuildWorldMap(page, db)
 		local icon = cb:CreateTexture(nil, "ARTWORK")
 		icon:SetSize(18, 18)
 		icon:SetPoint("LEFT", cb, "RIGHT", 180, 0)
-		icon:SetTexture(M.RoleIcon(role))
+		M.SetRoleIcon(icon, role)
 	end
 
 	local L = ns.LibraryBooks
