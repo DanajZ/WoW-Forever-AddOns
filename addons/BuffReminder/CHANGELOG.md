@@ -1,5 +1,6 @@
 # BuffReminder
 
+- New option "Also glow when a buff is about to expire" (off by default): a buff or weapon enchant with little time left counts as missing, so its spell or item glows again before it runs out. Works for your own buffs, group buffs, your buff on someone else (Soulstone style) and weapon enchants; buffs without a duration never count. Pick the time left (30 sec to 10 min, 1 min by default) in the window's Display tab; the toggle is also in the gear menu. Slash command `/brem expiring on | off | <seconds>`.
 - Reminders you added keep working; changes you'd made to built-in reminders in the previous version are reset.
 - New condition "My weapon lacks the enchant" for temporary weapon enchants (Firestone, poisons, oils), which aren't buffs: the name is read from the weapon's tooltip. `/brem auras` lists your weapon enchants. New built-in warlock rule: Firestone (a carried Firestone glows while your weapon lacks the enchant; with none in your bags, Create Firestone glows).
 - The window's sections now follow the rule: Your own buffs, Group buffs, Items, Other rules (only when used), Not reminded. Dragging moves a reminder into or out of Not reminded; other moves show the red "can't place here" icon like Cooldown Settings. Add Reminder and dropping a spell on a section open the editor pre-filled for that section.
