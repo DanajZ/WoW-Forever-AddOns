@@ -1,6 +1,6 @@
 """Exporter for ForeverUI's world map NPC icons (addons/ForeverUI/Data/MapNPCs.lua).
 
-Town NPCs with a service (vendors, trainers, auctioneers, bankers, ...) and where they stand on each
+Town NPCs with a service (vendors, trainers, auctioneers, bankers, spirit healers, ...) and where they stand on each
 zone map, from the same sources and spawn conversion as ForeverDB (foreverdb.Context).
 
 Format (Lua, loaded into ns.MapNPCData):
@@ -19,8 +19,11 @@ from foreverdb import NPC_FLAG_ROLES
 
 # Must match ROLE in addons/ForeverUI/Modules/MapNPCs.lua
 ROLE = {"vendor": 1, "repair": 2, "classTrainer": 4, "professionTrainer": 8, "auctioneer": 16, "banker": 32,
-	"innkeeper": 64, "flightmaster": 128, "stablemaster": 256, "battlemaster": 512}
-KEEP = {"vendor", "repair", "trainer", "auctioneer", "banker", "innkeeper", "flightmaster", "stablemaster", "battlemaster"}
+	"innkeeper": 64, "flightmaster": 128, "stablemaster": 256, "battlemaster": 512, "spiritHealer": 1024}
+KEEP = {"vendor", "repair", "trainer", "auctioneer", "banker", "innkeeper", "flightmaster", "stablemaster", "battlemaster",
+	"spiritHealer"}
+# npc flags only the map uses (ForeverDB's NPC_FLAG_ROLES leaves them out): spirit healer, spirit guide (battlegrounds)
+MAP_FLAG_ROLES = {32: "spiritHealer", 64: "spiritHealer"}
 
 CLASSES = ("WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID")
 CLASS_RE = re.compile(r"\b(" + "|".join(c.title() for c in CLASSES) + r")\b")
@@ -49,7 +52,7 @@ def Build(ctx, classicSpawns, path):
 	for npc in sorted(set(ctx.cCreatures) | set(ctx.qNpc)):
 		c, q, ext = ctx.cCreatures.get(npc), ctx.qNpc.get(npc, {}), ctx.cExt.get(npc, {})
 		flags = q.get("npcFlags") or ext.get("npcFlags") or 0
-		have = {role for bit, role in NPC_FLAG_ROLES.items() if flags & bit} & KEEP
+		have = {role for bit, role in (NPC_FLAG_ROLES | MAP_FLAG_ROLES).items() if flags & bit} & KEEP
 		if not have:
 			continue
 		name = q.get("name") or (c and c[1]) or ""
