@@ -36,6 +36,8 @@ local IsSecret = issecretvalue or function() return false end
 local defaults = {
 	enabled = true,
 	hideInCombat = false,
+	expiring = false,     -- also remind when a buff or weapon enchant is about to run out
+	expiringSeconds = 60, -- ... with this many seconds or less left
 	colorMode = "class",  -- "class" | "gold" | "custom"
 	color = { r = 0.58, g = 0.51, b = 0.79 },
 	presets = {},         -- [presetID] = true/false (nil = preset default)
@@ -440,12 +442,24 @@ ns.SpellReady, ns.ItemReady = SpellReady, ItemReady
 ---------------------------------------------------------------------------
 -- Auras
 ---------------------------------------------------------------------------
+-- true when the "about to expire" option is on and `secondsLeft` is within it.
+-- Unreadable or endless durations never count as expiring.
+local function ExpiresSoon(secondsLeft)
+	local db = ns.db
+	if not (db.expiring and secondsLeft) or IsSecret(secondsLeft) then return false end
+	return secondsLeft <= (tonumber(db.expiringSeconds) or 0)
+end
+ns.ExpiresSoon = ExpiresSoon
+
 -- Iterates a unit's buffs: returns true if one matches (and, with mineOnly, was
--- cast by you), false if none does, nil if a buff couldn't be read.
+-- cast by you), false if none does, nil if a buff couldn't be read. A matching
+-- buff that's about to expire (see ExpiresSoon) counts as missing; the second
+-- return value is then true.
 local function UnitHasAura(unit, patterns, mineOnly)
-	local unknown = false
+	local unknown, soon = false, false
+	local now = GetTime()
 	for i = 1, MAX_AURAS do
-		local name, source, fromPlayer
+		local name, source, fromPlayer, expires
 		if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
 			local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
 			if not ok then
@@ -454,10 +468,11 @@ local function UnitHasAura(unit, patterns, mineOnly)
 			end
 			if not aura then break end
 			name, source, fromPlayer = aura.name, aura.sourceUnit, aura.isFromPlayerOrPlayerPet
+			expires = aura.expirationTime
 		elseif UnitBuff then
-			local n, _, _, _, _, _, src = UnitBuff(unit, i)
+			local n, _, _, _, _, exp, src = UnitBuff(unit, i)
 			if not n then break end
-			name, source = n, src
+			name, source, expires = n, src, exp
 		else
 			return nil
 		end
@@ -465,16 +480,23 @@ local function UnitHasAura(unit, patterns, mineOnly)
 		if IsSecret(name) then
 			unknown = true
 		elseif Matches(name, patterns) then
-			if not mineOnly then return true end
-			if IsSecret(source) or IsSecret(fromPlayer) then
-				unknown = true
-			elseif source == "player" or source == "pet" or (source == nil and fromPlayer) then
-				return true
+			local mine = true
+			if mineOnly then
+				if IsSecret(source) or IsSecret(fromPlayer) then
+					unknown, mine = true, false
+				else
+					mine = source == "player" or source == "pet" or (source == nil and fromPlayer)
+				end
+			end
+			if mine then
+				local left = (type(expires) == "number" and not IsSecret(expires) and expires > 0) and (expires - now) or nil
+				if not ExpiresSoon(left) then return true end
+				soon = true  -- keep looking: another copy may last longer
 			end
 		end
 	end
 	if unknown then return nil end
-	return false
+	return false, soon
 end
 ns.UnitHasAura = UnitHasAura
 
@@ -520,20 +542,25 @@ end
 -- tooltip (a line like "Firestone (59 min)").
 local WEAPON_SLOTS = { INVSLOT_MAINHAND or 16, INVSLOT_OFFHAND or 17 }
 
--- true / false / nil = can't tell
+-- true / false / nil = can't tell, plus the seconds left when known.
 local function TempEnchantActive(slot)
 	if C_PaperDollInfo and C_PaperDollInfo.GetTemporaryEnchantmentInfo then
 		local ok, info = pcall(C_PaperDollInfo.GetTemporaryEnchantmentInfo, slot)
 		if ok then
 			if IsSecret(info) then return nil end
-			return info ~= nil
+			if info == nil then return false end
+			local ms = info.remainingTimeMs
+			if info.hasExpirationTime == false or IsSecret(ms) or type(ms) ~= "number" then return true end
+			return true, ms / 1000
 		end
 	end
 	if GetWeaponEnchantInfo then
-		local ok, hasMain, _, _, _, hasOff = pcall(GetWeaponEnchantInfo)
+		local ok, hasMain, mainMs, _, _, hasOff, offMs = pcall(GetWeaponEnchantInfo)
 		if ok and not IsSecret(hasMain) and not IsSecret(hasOff) then
-			if slot == WEAPON_SLOTS[1] then return hasMain and true or false end
-			return hasOff and true or false
+			local has, ms = hasMain, mainMs
+			if slot ~= WEAPON_SLOTS[1] then has, ms = hasOff, offMs end
+			if not has then return false end
+			return true, (type(ms) == "number" and not IsSecret(ms)) and ms / 1000 or nil
 		end
 	end
 	return nil
@@ -557,11 +584,12 @@ local function WeaponTooltipLines(slot)
 end
 
 -- true if a weapon carries a temporary enchant matching `patterns`, false if
--- not, nil if it couldn't be read.
+-- not, nil if it couldn't be read. One about to expire counts as missing; the
+-- second return value is then true.
 local function WeaponHasEnchant(patterns)
-	local unknown = false
+	local unknown, soon = false, false
 	for _, slot in ipairs(WEAPON_SLOTS) do
-		local active = TempEnchantActive(slot)
+		local active, left = TempEnchantActive(slot)
 		if active == nil then
 			unknown = true
 		elseif active then
@@ -570,13 +598,17 @@ local function WeaponHasEnchant(patterns)
 				unknown = true
 			else
 				for _, text in ipairs(lines) do
-					if Matches(text, patterns) then return true end
+					if Matches(text, patterns) then
+						if not ExpiresSoon(left) then return true end
+						soon = true
+						break
+					end
 				end
 			end
 		end
 	end
 	if unknown then return nil end
-	return false
+	return false, soon
 end
 
 ---------------------------------------------------------------------------
@@ -586,21 +618,25 @@ end
 -- tooltips and /brem debug.
 local function BuffCondition(kind, pats)
 	if kind == "self" then
-		local has = UnitHasAura("player", pats, false)
+		local has, soon = UnitHasAura("player", pats, false)
 		if has == nil then return nil, "your buffs are unreadable right now" end
+		if soon then return true, "your buff is about to expire" end
 		return not has, has and "you have the buff" or "you don't have the buff"
 	end
 
 	local unknown = false
 	if kind == "single" then
+		local expiring
 		for _, u in ipairs(GroupUnits()) do
 			if UnitExists(u) then
-				local has = UnitHasAura(u, pats, true)
+				local has, soon = UnitHasAura(u, pats, true)
 				if has then return false, (UnitName(u) or u) .. " has yours" end
 				if has == nil then unknown = true end
+				if soon then expiring = expiring or (UnitName(u) or u) end
 			end
 		end
 		if unknown then return nil, "some buffs are unreadable right now" end
+		if expiring then return true, "yours on " .. expiring .. " is about to expire" end
 		return true, "nobody in your group has yours"
 	end
 
@@ -610,8 +646,10 @@ local function BuffCondition(kind, pats)
 		if UnitExists(u) and UnitIsConnected(u) and not UnitIsDeadOrGhost(u)
 			and (UnitIsUnit(u, "player") or UnitIsVisible(u)) then
 			checked = checked + 1
-			local has = UnitHasAura(u, pats, false)
-			if has == false then return true, (UnitName(u) or u) .. " lacks it" end
+			local has, soon = UnitHasAura(u, pats, false)
+			if has == false then
+				return true, (UnitName(u) or u) .. (soon and "'s is about to expire" or " lacks it")
+			end
 			if has == nil then unknown = true end
 		end
 	end
@@ -633,8 +671,9 @@ local function CheckCondition(c)
 		return has, reason
 	end
 	if t == "noEnchant" then
-		local has = WeaponHasEnchant(c.pats)
+		local has, soon = WeaponHasEnchant(c.pats)
 		if has == nil then return nil, "your weapon enchant is unreadable right now" end
+		if soon then return true, "your weapon enchant is about to expire" end
 		return not has, has and "your weapon has it" or "your weapon lacks it"
 	end
 	local combat, grouped, pet = InCombatLockdown(), IsInGroup(), PetOut()
@@ -851,10 +890,17 @@ local function ReminderLine(r)
 		(rule.itemFirst and s.carries) and " (item in bags, spells wait)" or "")
 end
 
+local function ExpiringText()
+	local secs = tonumber(ns.db.expiringSeconds) or 0
+	local t = (secs >= 60 and secs % 60 == 0) and ((secs / 60) .. " min") or (secs .. " s")
+	return ns.db.expiring and ("on, " .. t .. " or less left") or "off"
+end
+ns.ExpiringText = ExpiringText
+
 local function PrintDebug()
 	local db = ns.db
-	Msg(("enabled: %s | hide in combat: %s | color: %s | in combat: %s | suppressed: %s")
-		:format(tostring(db.enabled), tostring(db.hideInCombat), db.colorMode,
+	Msg(("enabled: %s | hide in combat: %s | about to expire: %s | color: %s | in combat: %s | suppressed: %s")
+		:format(tostring(db.enabled), tostring(db.hideInCombat), ExpiringText(), db.colorMode,
 			tostring(InCombatLockdown()), tostring(ns.suppressed or "no")))
 	local glowing, made = 0, 0
 	for _, o in pairs(ns.overlays) do
@@ -930,6 +976,7 @@ end
 local function Help()
 	Msg("/brem  (open or close the Buff Reminders window)")
 	Msg("/brem on | off  (turn reminders on or off)")
+	Msg("/brem expiring on | off | <seconds>  (also glow when a buff or weapon enchant is about to run out)")
 	Msg("/brem list  (your reminders and whether they're needed)")
 	Msg("/brem add [self|party|single] <spell>[ = <buff>, <buff>]  (new reminder; * is a wildcard)")
 	Msg("     e.g. /brem add party Arcane Intellect   or   /brem add Demon Skin = Demon Skin, Demon Armor")
@@ -964,6 +1011,20 @@ SlashCmdList["BUFFREMINDER"] = function(msg)
 		ns.db.enabled = (cmd == "on")
 		ns.ForceUpdate()
 		Msg(ns.db.enabled and "enabled." or "disabled.")
+		if ns.RefreshOptions then ns.RefreshOptions() end
+	elseif cmd == "expiring" then
+		local arg = rest:lower()
+		local secs = tonumber(arg)
+		if arg == "on" or arg == "off" then
+			ns.db.expiring = (arg == "on")
+		elseif secs and secs > 0 then
+			ns.db.expiring, ns.db.expiringSeconds = true, math.floor(secs)
+		elseif arg ~= "" then
+			Msg("use /brem expiring on, off, or a number of seconds (e.g. /brem expiring 120).")
+			return
+		end
+		ns.ForceUpdate()
+		Msg("about to expire: " .. ExpiringText() .. ".")
 		if ns.RefreshOptions then ns.RefreshOptions() end
 	elseif cmd == "add" then
 		local kind, text = rest:match("^(%S+)%s+(.+)$")
