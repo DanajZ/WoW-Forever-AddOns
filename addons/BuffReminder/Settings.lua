@@ -437,6 +437,41 @@ local function BuildDisplayPage(page)
 		function(v) ns.db.enabled = v; ns.ForceUpdate() end)
 	Check("Hide reminders in combat", function() return ns.db.hideInCombat end,
 		function(v) ns.db.hideInCombat = v; ns.ForceUpdate() end)
+	Check("Also glow when a buff is about to expire", function() return ns.db.expiring end,
+		function(v) ns.db.expiring = v; ns.ForceUpdate(); ns.RefreshOptions() end)
+
+	-- How much time left counts as "about to expire".
+	local leftLabel = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	leftLabel:SetPoint("TOPLEFT", 40, y - 6)
+	leftLabel:SetText("Time left")
+	local leftDD = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+	leftDD:SetPoint("LEFT", leftLabel, "RIGHT", 10, 0)
+	leftDD:SetWidth(120)
+	local function SecondsText(s)
+		if s >= 60 and s % 60 == 0 then return (s / 60) .. " min or less" end
+		return s .. " sec or less"
+	end
+	leftDD:SetupMenu(function(_, root)
+		local list = { 30, 60, 120, 300, 600 }
+		local cur = tonumber(ns.db.expiringSeconds) or 60
+		if not tContains(list, cur) then
+			list[#list + 1] = cur
+			table.sort(list)
+		end
+		for _, s in ipairs(list) do
+			root:CreateRadio(SecondsText(s),
+				function() return ns.db.expiringSeconds == s end,
+				function() ns.db.expiringSeconds = s; ns.ForceUpdate() end)
+		end
+	end)
+	leftDD.Refresh = function()
+		leftDD:GenerateMenu()
+		leftDD:SetEnabled(ns.db.expiring and true or false)
+		local c = ns.db.expiring and HIGHLIGHT_FONT_COLOR or GRAY_FONT_COLOR
+		leftLabel:SetTextColor(c:GetRGB())
+	end
+	displayWidgets[#displayWidgets + 1] = leftDD
+	y = y - 32
 	y = y - 10
 
 	Title("Border")
@@ -626,6 +661,9 @@ local function BuildWindow()
 		root:CreateCheckbox("Hide reminders in combat",
 			function() return ns.db.hideInCombat end,
 			function() ns.db.hideInCombat = not ns.db.hideInCombat; ns.ForceUpdate() end)
+		root:CreateCheckbox("Also glow when a buff is about to expire",
+			function() return ns.db.expiring end,
+			function() ns.db.expiring = not ns.db.expiring; ns.ForceUpdate(); ns.RefreshOptions() end)
 		root:CreateDivider()
 		root:CreateButton("Preview on action bars", function() SlashCmdList.BUFFREMINDER("test") end)
 		root:CreateButton("Reset built-in reminders", function() StaticPopup_Show("BUFFREMINDER_RESET") end)
