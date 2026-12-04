@@ -1,5 +1,6 @@
 # ForeverUI
 
+- Fix: the flight progress bar cut off the time left when the destination name was long (e.g. "Brackenwall Village, Dustwallow Marsh"). A long name now drops its zone part, then gets shortened with "...", so the time always shows.
 - World map NPC icons: spirit healers (and the battleground spirit guides) can be shown, with Blizzard's graveyard map icon. Off by default; tick "Spirit Healer" in the NPC icon button's menu on the world map or on the World Map options tab.
 - Removed the experimental map zoom module (its option on the World Map tab and `/fui mapzoom`). Adding steps to Blizzard's zoom table tainted the world map's scroll state, so in combat Blizzard's quest pin refresh was blocked ("Interface action failed because of an AddOn", taint log: `SetPassThroughButtons()` blocked because of taint from ForeverUI).
 - Fix: the flight progress bar never appeared when the flight's start wasn't caught (option turned on mid-flight, a /reload that lost the saved flight, or a route the addon couldn't read from the flight map). It now notices any flight in progress: if the route can't be read it falls back to the node names and times the flight, and if the start was missed it shows "Flying" with the time flown.

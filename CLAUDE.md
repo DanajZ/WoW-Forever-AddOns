@@ -113,6 +113,7 @@ Deploying into the game folder is outside the repo, so it's the user's call. Run
 
 - Run `luacheck .` from the repo root (installed at `C:\Users\Danaj\bin\luacheck.exe`; CI runs it too). It must report 0 warnings / 0 errors.
 - Check that new intentional globals are listed in `.luacheckrc` and new files are listed in the TOC in load order.
+- Generated data files (`FarmPlanner/Data/Drops.lua`, `ForeverDB/Data/Rates.lua`, `ForeverDB_Data/ForeverDB_Data.toc`, `ForeverUI/Data/MapNPCs.lua`, ...) that show up as modified are real refreshes from the `tools/dropdata` pipeline: always check them in. Commit them on their own, separate from code changes, as `Refresh drop and rate data from Everloot (<date>)`. Don't revert or leave them out.
 - Add a line at the top of the addon's `CHANGELOG.md` list (newest first) describing the change. There is no `## Unreleased` section: everything pushed counts as released.
 
 ## Versioning and zips

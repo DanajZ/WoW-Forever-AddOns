@@ -318,6 +318,34 @@ local function Estimate(elapsed)
 	return frac or 0, remaining, false
 end
 
+-- Sets "<dest> - <suffix>" so the suffix (the time) always shows: a name too
+-- long for the bar loses its ", Zone" part first, then letters at the end.
+-- The last fitting name is cached, since the time only gets shorter.
+local fitCache = {}
+local function SetLabel(dest, suffix)
+	local tail = " - " .. suffix
+	if fitCache.dest == dest and fitCache.short then
+		text:SetText(fitCache.short .. tail)
+		if not text:IsTruncated() then return end
+	end
+	text:SetText(dest .. tail)
+	if not text:IsTruncated() then return end
+	fitCache.dest = dest
+	local short = dest:match("^(.-),") or dest
+	fitCache.short = short
+	text:SetText(short .. tail)
+	if not text:IsTruncated() then return end
+	-- Whole UTF-8 characters, so we never cut one in half.
+	local chars = {}
+	for c in short:gmatch("[%z\1-\127\194-\244][\128-\191]*") do chars[#chars + 1] = c end
+	for n = #chars - 1, 1, -1 do
+		local cut = table.concat(chars, "", 1, n):gsub("[%s,%-]+$", "") .. "..."
+		fitCache.short = cut
+		text:SetText(cut .. tail)
+		if not text:IsTruncated() then return end
+	end
+end
+
 local function UpdateBar()
 	if preview then
 		bar:SetValue(0.6)
@@ -343,7 +371,7 @@ local function UpdateBar()
 	else
 		eta = (learned and "" or "~") .. FormatTime(remaining)
 	end
-	text:SetText(("%s - %s"):format(flight.dest or "?", eta))
+	SetLabel(flight.dest or "?", eta)
 	frame:Show()
 end
 
