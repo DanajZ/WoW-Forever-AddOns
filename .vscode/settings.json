@@ -220,7 +220,8 @@
         "ContainerFrameItemButton_CalculateItemTooltipAnchors",
         "ContainerFrameContainer",
         "BankPanel",
-        "BankFrame"
+        "BankFrame",
+        "OBJECTIVE_TRACKER_COLOR"
     ],
     "Lua.type.weakUnionCheck": true
 }
