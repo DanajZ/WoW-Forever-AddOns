@@ -1,0 +1,279 @@
+local ADDON_NAME, ns = ...
+
+-- QuestPlanner: a route through a list of quests (any quest ForeverDB knows, in your log or not):
+-- where to pick each one up, where its objectives are, where to turn it in, in the order that
+-- takes the least time, using your flight paths, boats and zeppelins.
+--   Quests.lua   quest data and limitations (class, race, level, ...), from ForeverDB
+--   Places.lua   where things are: NPC/object spawns, the best camp for kills and drops
+--   Travel.lua   travel time between two places (walking, flights, boats, zeppelins, tram)
+--   Route.lua    the order: nearest feasible neighbour, then 2-opt and Or-opt under precedence rules
+--   Plan.lua     the character's quest list, the route built from it, its live state
+--   Tracker.lua, MapOverlay.lua, Window.lua, ForeverDB.lua, Options.lua: what you see
+
+---------------------------------------------------------------------------
+-- Saved variables
+---------------------------------------------------------------------------
+-- Account-wide settings. Everything is off until the player enables QuestPlanner.
+local DEFAULTS = {
+	version = 1,
+	enabled = false,        -- master switch: nothing shows or runs until /qp enable (or the options panel)
+	useFlights = true,      -- route through flight paths you know
+	useTransports = true,   -- route through boats, zeppelins and the tram
+	allFlightPaths = false, -- plan as if every flight path of your faction were known
+	autoPrereqs = true,     -- adding a quest also adds the quests it needs first
+	skipDungeons = false,   -- leave dungeon and raid quests out of the route
+	travelSpeed = 0,        -- ground speed in yards/second; 0: by level (on foot, or a mount from 40)
+	showTracker = true,     -- the on-screen route tracker
+	trackerSteps = 5,       -- steps the tracker lists
+	trackerCollapsed = false,
+	trackerLocked = false,   -- the tracker can't be dragged
+	trackerAttach = false,   -- the tracker sits right below Blizzard's quest tracker and follows it
+	showMapRoute = true,    -- the route line and numbered steps on the world map
+	showMapAreas = true,    -- the current step's area on the world map
+	minimapStep = true,     -- the next step on the minimap
+	minimapDots = true,     -- the current step's spawns on the minimap
+	dbButtons = true,       -- Add to Quest Route buttons on ForeverDB pages
+	-- trackerPoint = { point, x, y }: where the tracker was dragged to
+}
+
+-- Per character: the quest list and its route (quest progress is per character)
+local CHAR_DEFAULTS = {
+	version = 1,
+	quests = {},    -- { { id, auto = added as a prerequisite, forQuest = the quest that needed it } }, in the order added
+	skipped = {},   -- [taskKey] = true: steps marked done by hand
+	-- route = { at, tasks = { task... }, unrouted = { task... }, cost, stats }: see Plan.lua
+}
+
+local function MergeDefaults(saved, defaults)
+	for k, v in pairs(defaults) do
+		if saved[k] == nil then
+			saved[k] = type(v) == "table" and CopyTable(v) or v
+		elseif type(v) == "table" and type(saved[k]) ~= "table" then
+			saved[k] = CopyTable(v)
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Output, debug log and error capture
+---------------------------------------------------------------------------
+local PREFIX = NORMAL_FONT_COLOR:WrapTextInColorCode("QuestPlanner:") .. " "
+local LOG_SIZE = 40
+ns.log = {}
+
+function ns.Print(msg)
+	DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. tostring(msg))
+end
+
+function ns.Log(msg)
+	tinsert(ns.log, date("%H:%M:%S ") .. tostring(msg))
+	if #ns.log > LOG_SIZE then tremove(ns.log, 1) end
+end
+
+-- Runs fn in xpcall; an error is kept for /qp debug instead of spamming the user.
+function ns.SafeCall(label, fn, ...)
+	local ok, a, b, c = xpcall(fn, function(err)
+		ns.lastError = label .. ": " .. tostring(err)
+		ns.Log("ERROR " .. ns.lastError)
+		return err
+	end, ...)
+	if ok then return a, b, c end
+end
+
+function ns.Enabled()
+	return ns.db ~= nil and ns.db.enabled == true
+end
+
+-- Everything that shows the plan redraws
+function ns.Changed()
+	if ns.Tracker then ns.SafeCall("tracker", ns.Tracker.Refresh) end
+	if ns.MapOverlay then ns.SafeCall("map", ns.MapOverlay.Refresh) end
+	if ns.Window then ns.SafeCall("window", ns.Window.Refresh) end
+end
+
+function ns.SetEnabled(on)
+	ns.db.enabled = on and true or false
+	if on then
+		ns.Print("enabled. Add quests with /qp add <quest>, /qp import (your quest log), or the Add to Quest Route button on ForeverDB quest pages. /qp help")
+		if ns.Plan.HasQuests() then ns.SafeCall("route", ns.Plan.Build) end
+	else
+		ns.Print("disabled. Your quest list is kept; /qp enable turns it back on.")
+	end
+	ns.Changed()
+end
+
+---------------------------------------------------------------------------
+-- Quest lookup: a link, an id or a name
+---------------------------------------------------------------------------
+-- Returns a quest id, or nil plus a list of { id, name } when the name matches several quests
+function ns.ResolveQuest(text)
+	text = strtrim(text or "")
+	if text == "" then return nil end
+	local id = tonumber(text:match("quest:(%d+)") or text:match("^(%d+)$"))
+	if id then return id end
+	local api = rawget(_G, "ForeverDB")
+	if not (api and api.IsReady()) then return nil end
+	local ok, ids = pcall(api.Query, text, "quest")
+	if not (ok and type(ids) == "table") then return nil end
+	local lower, matches = text:lower(), {}
+	for _, qid in ipairs(ids) do
+		local name = api.Name("quest", qid)
+		if name and name:lower() == lower then matches[#matches + 1] = qid end
+	end
+	if #matches == 0 then matches = ids end
+	if #matches == 1 then return matches[1] end
+	local list = {}
+	for i = 1, math.min(#matches, 10) do list[i] = { id = matches[i], name = api.Name("quest", matches[i]) } end
+	return nil, list
+end
+
+---------------------------------------------------------------------------
+-- Slash command
+---------------------------------------------------------------------------
+local HELP = {
+	"/qp  - open or close the quest route window",
+	"/qp enable | disable  - turn QuestPlanner on or off (it starts off)",
+	"/qp add <quest>  - add a quest: shift-click its link, or type its id or name. Quests it needs first are added too.",
+	"/qp remove <quest>  - remove a quest (and the prerequisites added for it)",
+	"/qp import  - add every quest in your quest log",
+	"/qp list  - the quests in your route, with what limits them",
+	"/qp route  - recalculate the route from where you stand",
+	"/qp next  - set a waypoint to the next step",
+	"/qp clear  - remove every quest",
+	"/qp tracker  - show or hide the tracker",
+	"/qp options  - the options panel",
+	"/qp debug  - data, flight points, the last route calculation and the last error",
+	"/qp debug travel  - every flight point, dock and link the route can use",
+}
+
+local function Debug()
+	ns.Print("debug")
+	local api = rawget(_G, "ForeverDB")
+	print("  enabled:", tostring(ns.db.enabled), " ForeverDB:", api and (api.IsReady() and "ready" or "data MISSING (ForeverDB_Data)") or "not loaded")
+	print("  quests:", #ns.cdb.quests, " skipped steps:", ns.Plan.CountSkipped())
+	for _, line in ipairs(ns.Travel.Describe()) do print("  " .. line) end
+	for _, line in ipairs(ns.Plan.Describe()) do print("  " .. line) end
+	print("  last error:", ns.lastError or "none")
+	for i = math.max(1, #ns.log - 9), #ns.log do print("   ", ns.log[i]) end
+end
+
+local function NeedsEnabled()
+	if ns.Enabled() then return false end
+	ns.Print("QuestPlanner is off. /qp enable turns it on.")
+	return true
+end
+
+local function ListQuests()
+	local entries = ns.Plan.Entries()
+	if #entries == 0 then
+		ns.Print("no quests yet. /qp add <quest> or /qp import")
+		return
+	end
+	for i, e in ipairs(entries) do
+		local line = ("%d. %s  %s"):format(i, ns.Quests.Label(e.id), GRAY_FONT_COLOR:WrapTextInColorCode(e.statusText))
+		if e.auto then line = line .. GRAY_FONT_COLOR:WrapTextInColorCode("  (needed for " .. ns.Quests.Name(e.forQuest) .. ")") end
+		ns.Print(line)
+		for _, limit in ipairs(e.limits) do
+			print("     " .. (limit.blocking and RED_FONT_COLOR or ORANGE_FONT_COLOR or NORMAL_FONT_COLOR):WrapTextInColorCode(limit.text))
+		end
+	end
+end
+
+local function AddFromText(text)
+	local id, choices = ns.ResolveQuest(text)
+	if id then
+		ns.SafeCall("add", ns.Plan.Add, id)
+	elseif choices and #choices > 0 then
+		ns.Print("several quests match; add one by id:")
+		for _, c in ipairs(choices) do print(("    %d  %s"):format(c.id, ns.Quests.Label(c.id))) end
+	else
+		ns.Print("no quest '" .. text .. "' in ForeverDB. Shift-click its link, or use the quest id.")
+	end
+end
+
+SLASH_QUESTPLANNER1 = "/qp"
+SLASH_QUESTPLANNER2 = "/questplanner"
+SlashCmdList.QUESTPLANNER = function(msg)
+	msg = strtrim(msg or "")
+	local cmd, rest = msg:match("^(%S+)%s*(.-)$")
+	cmd = (cmd or ""):lower()
+	if cmd == "help" then
+		for _, line in ipairs(HELP) do ns.Print(line) end
+	elseif cmd == "enable" or cmd == "on" then
+		ns.SetEnabled(true)
+	elseif cmd == "disable" or cmd == "off" then
+		ns.SetEnabled(false)
+	elseif cmd == "debug" then
+		if rest:lower() == "travel" then
+			ns.Print("debug travel")
+			for _, line in ipairs(ns.Travel.Describe(true)) do print("  " .. line) end
+		else
+			Debug()
+		end
+	elseif cmd == "options" or cmd == "config" then
+		ns.Options.Open()
+	elseif NeedsEnabled() then
+		return
+	elseif cmd == "" then
+		ns.Window.Toggle()
+	elseif cmd == "add" then
+		AddFromText(rest)
+	elseif cmd == "remove" or cmd == "del" then
+		local id = ns.ResolveQuest(rest)
+		if id and ns.Plan.Has(id) then ns.SafeCall("remove", ns.Plan.Remove, id) else ns.Print("that quest isn't in your route. /qp list") end
+	elseif cmd == "import" then
+		ns.SafeCall("import", ns.Plan.ImportLog)
+	elseif cmd == "list" then
+		ListQuests()
+	elseif cmd == "route" then
+		ns.SafeCall("route", ns.Plan.Build, true)
+	elseif cmd == "next" then
+		ns.SafeCall("waypoint", ns.Plan.GoToCurrent)
+	elseif cmd == "clear" then
+		StaticPopup_Show("QUESTPLANNER_CLEAR")
+	elseif cmd == "tracker" then
+		ns.db.showTracker = not ns.db.showTracker
+		ns.Changed()
+		ns.Print("tracker " .. (ns.db.showTracker and "shown." or "hidden."))
+	else
+		-- a bare link, id or name adds that quest
+		AddFromText(msg)
+	end
+end
+
+StaticPopupDialogs.QUESTPLANNER_CLEAR = {
+	text = "Remove every quest from your quest route?",
+	button1 = YES,
+	button2 = NO,
+	OnAccept = function() ns.SafeCall("clear", ns.Plan.Clear) end,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+}
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
+events:SetScript("OnEvent", function(_, event, arg1)
+	if event == "ADDON_LOADED" then
+		if arg1 == ADDON_NAME then
+			QuestPlannerDB = type(QuestPlannerDB) == "table" and QuestPlannerDB or {}
+			MergeDefaults(QuestPlannerDB, DEFAULTS)
+			ns.db = QuestPlannerDB
+			QuestPlannerCharDB = type(QuestPlannerCharDB) == "table" and QuestPlannerCharDB or {}
+			MergeDefaults(QuestPlannerCharDB, CHAR_DEFAULTS)
+			ns.cdb = QuestPlannerCharDB
+		elseif arg1 == "Blizzard_WorldMap" and ns.db then
+			ns.SafeCall("map overlay", ns.MapOverlay.Init)
+		end
+	elseif event == "PLAYER_LOGIN" then
+		ns.SafeCall("options", ns.Options.Init)
+		ns.SafeCall("foreverdb", ns.RegisterWithForeverDB)
+		ns.SafeCall("tracker", ns.Tracker.Init)
+		ns.SafeCall("map overlay", ns.MapOverlay.Init)
+		ns.SafeCall("plan", ns.Plan.Init)
+	end
+end)
