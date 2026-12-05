@@ -1,0 +1,419 @@
+local _, ns = ...
+
+-- The route tracker: the next few steps, styled like Blizzard's objective tracker (its header art,
+-- fonts, colors and collapse button), in a frame of its own. It is NOT a module of Blizzard's
+-- tracker: that runs module code inside Edit Mode's layout update and taints it (FarmPlanner
+-- learned that the hard way).
+--   header      "Quest Route", collapse button; drag to move, right-click for a menu
+--   each step   "3. Elwynn Forest  ·  2 min", then its tasks ("Turn in Wanted: Hogger",
+--               "Kill Kobold Vermin: 3/10"), and for the current step how to get there
+--   footer      steps and time left
+-- Click a step: waypoint. Right-click: mark done, quest page, remove the quest.
+local TR = {}
+ns.Tracker = TR
+local Q, T, PL = ns.Quests, ns.Travel, ns.Plan
+
+local WIDTH = 260               -- Blizzard's tracker width (ObjectiveTrackerContainerHeaderTemplate)
+local HEADER_H = 32
+local LINE_GAP = 2
+local BLOCK_GAP = 8
+local INDENT = 12
+
+local frame, header, body
+local blocks = {}
+
+local function Font(name, fallback)
+	return (_G[name] and name) or fallback
+end
+
+local function HeaderFont() return Font("ObjectiveTrackerHeaderFont", "GameFontNormalMed2") end
+local function LineFont() return Font("ObjectiveTrackerLineFont", "GameFontHighlight") end
+
+local function Color(key, fallback)
+	local c = OBJECTIVE_TRACKER_COLOR and OBJECTIVE_TRACKER_COLOR[key]
+	if c then return c.r, c.g, c.b end
+	return fallback:GetRGB()
+end
+
+---------------------------------------------------------------------------
+-- Texts
+---------------------------------------------------------------------------
+local function ZoneName(uiMap)
+	local info = uiMap and C_Map.GetMapInfo(uiMap)
+	return info and info.name or "?"
+end
+TR.ZoneName = ZoneName
+
+-- One line for a task: what to do, with progress
+function TR.TaskText(e)
+	local t = e.task
+	if t.kind == "pickup" then
+		if t.startItem then return ("Loot %s: starts %s"):format(ns.Places.Name("item", t.startItem), Q.Name(t.quest)) end
+		return "Pick up " .. Q.Name(t.quest)
+	elseif t.kind == "turnin" then
+		return "Turn in " .. Q.Name(t.quest)
+	end
+	local text = t.label
+	if e.need and e.need > 0 then text = ("%s: %d/%d"):format(text:gsub(" x%d+", ""), math.min(e.have or 0, e.need), e.need) end
+	return text
+end
+
+-- "Elwynn Forest" (objectives) or "Marshal Dughan, Elwynn Forest" (people to talk to)
+function TR.StepTitle(step)
+	local zone = ZoneName(step.place.uiMap)
+	local kind = step.tasks[1].task.kind
+	if kind == "objective" or step.tasks[1].task.startItem then return zone end
+	return (step.place.name or "?") .. ", " .. zone
+end
+
+-- more: later steps at the same spot on the map, which share this step's marker
+function TR.ShowStepTooltip(owner, step, more)
+	GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
+	GameTooltip_SetTitle(GameTooltip, ("%d. %s"):format(step.index, TR.StepTitle(step)))
+	for _, e in ipairs(step.tasks) do
+		local line = TR.TaskText(e) .. "  " .. GRAY_FONT_COLOR:WrapTextInColorCode(Q.Label(e.task.quest))
+		if e.done then
+			GameTooltip_AddDisabledLine(GameTooltip, line)
+		else
+			GameTooltip_AddHighlightLine(GameTooltip, line)
+		end
+	end
+	local leg = PL.StepLeg(step.index)
+	local how = T.LegText(leg)
+	if leg then GameTooltip_AddNormalLine(GameTooltip, ("Travel: %s%s"):format(T.TimeText(leg.cost), how and (" (" .. how .. ")") or "")) end
+	for _, later in ipairs(more or {}) do
+		GameTooltip_AddBlankLineToTooltip(GameTooltip)
+		GameTooltip_AddNormalLine(GameTooltip, ("Later, step %d here:"):format(later.index))
+		for _, e in ipairs(later.tasks) do
+			GameTooltip_AddHighlightLine(GameTooltip, TR.TaskText(e) .. "  " .. GRAY_FONT_COLOR:WrapTextInColorCode(Q.Label(e.task.quest)))
+		end
+	end
+	GameTooltip_AddBlankLineToTooltip(GameTooltip)
+	GameTooltip_AddInstructionLine(GameTooltip, "Click: waypoint. Right-click: more")
+	GameTooltip:Show()
+end
+
+function TR.StepMenu(owner, step)
+	if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+	MenuUtil.CreateContextMenu(owner, function(_, root)
+		root:CreateTitle(("%d. %s"):format(step.index, TR.StepTitle(step)))
+		root:CreateButton("Set waypoint", function() PL.GoTo(step) end)
+		if step.done then
+			root:CreateButton("Not done", function() PL.SetSkipped(step, false) end)
+		else
+			root:CreateButton("Mark as done (skip)", function() PL.SetSkipped(step, true) end)
+		end
+		local seen = {}
+		for _, e in ipairs(step.tasks) do
+			local qid = e.task.quest
+			if not seen[qid] then
+				seen[qid] = true
+				local sub = root:CreateButton(Q.Label(qid))
+				sub:CreateButton("Show in ForeverDB", function() ForeverDB.Open("quest", qid) end)
+				sub:CreateButton("Remove from route", function() ns.SafeCall("remove", PL.Remove, qid) end)
+			end
+		end
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Frame
+---------------------------------------------------------------------------
+local function SavePosition()
+	local point, _, _, x, y = frame:GetPoint(1)
+	ns.db.trackerPoint = { point, x, y }
+end
+
+-- Attached: right under Blizzard's tracker, in line with its header and at its scale.
+-- Where its content ends: the bottom of its last section (its NineSlice is kept there), just
+-- its header while collapsed, or its top while it's hidden (no tracked quests). Placed again
+-- after Blizzard lays the tracker out (post-hooks on Update / SetCollapsed: our code runs after
+-- Blizzard's has finished, which doesn't taint it) and on each refresh.
+local ATTACH_GAP = 10
+local function AttachPosition(bt)
+	local left = (bt.Header and bt.Header:GetLeft()) or bt:GetLeft()
+	local bottom
+	if bt:IsShown() then
+		local collapsed = bt.IsCollapsed and bt:IsCollapsed()
+		if not collapsed and bt.NineSlice and bt.NineSlice:IsShown() then bottom = bt.NineSlice:GetBottom() end
+		if not bottom and bt.Header then bottom = bt.Header:GetBottom() end
+		if bottom then bottom = bottom - ATTACH_GAP end
+	else
+		bottom = bt:GetTop()
+	end
+	return left, bottom
+end
+
+local function Place()
+	local bt = ns.db.trackerAttach and rawget(_G, "ObjectiveTrackerFrame")
+	if bt then
+		frame:SetScale(bt:GetEffectiveScale() / UIParent:GetEffectiveScale())
+		local left, bottom = AttachPosition(bt)
+		if left and bottom then
+			-- in the tracker's units, which are ours now that the scales match
+			frame:ClearAllPoints()
+			frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+			return
+		end
+	end
+	frame:SetScale(1)
+	frame:ClearAllPoints()
+	local p = ns.db.trackerPoint
+	if type(p) == "table" and p[1] then
+		frame:SetPoint(p[1], UIParent, p[1], p[2] or 0, p[3] or 0)
+	else
+		-- left of Blizzard's tracker, below the minimap
+		frame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -340, -230)
+	end
+end
+
+local function HeaderMenu(owner)
+	if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+	MenuUtil.CreateContextMenu(owner, function(_, root)
+		root:CreateTitle("QuestPlanner")
+		root:CreateButton("Open quest route window", function() ns.Window.Show() end)
+		root:CreateButton("Recalculate route from here", function() ns.SafeCall("route", PL.Build, true) end)
+		root:CreateButton("Waypoint to the next step", function() PL.GoToCurrent() end)
+		root:CreateCheckbox("Attach below the quest tracker", function() return ns.db.trackerAttach end,
+			function() TR.SetAttached(not ns.db.trackerAttach) end)
+		if not ns.db.trackerAttach then
+			root:CreateCheckbox("Lock position", function() return ns.db.trackerLocked end,
+				function() ns.db.trackerLocked = not ns.db.trackerLocked end)
+			root:CreateButton("Reset position", function()
+				ns.db.trackerPoint = nil
+				Place()
+			end)
+		end
+		root:CreateButton("Hide tracker", function()
+			ns.db.showTracker = false
+			TR.Refresh()
+			ns.Print("tracker hidden. /qp tracker shows it again.")
+		end)
+	end)
+end
+
+local function Build()
+	frame = CreateFrame("Frame", "QuestPlannerTracker", UIParent)
+	frame:SetSize(WIDTH, HEADER_H)
+	frame:SetMovable(true)
+	frame:SetClampedToScreen(true)
+	frame:SetFrameStrata("LOW")
+	Place()
+
+	header = CreateFrame("Button", nil, frame)
+	header:SetSize(WIDTH, HEADER_H)
+	header:SetPoint("TOPLEFT")
+	local bg = header:CreateTexture(nil, "BACKGROUND")
+	bg:SetAtlas("ui-questtracker-primary-objective-header", true)
+	bg:SetPoint("CENTER")
+	header.Text = header:CreateFontString(nil, "ARTWORK", HeaderFont())
+	header.Text:SetPoint("LEFT", 7, 0)
+	header.Text:SetWidth(208)
+	header.Text:SetJustifyH("LEFT")
+	header.Text:SetWordWrap(false)
+	header.Text:SetText("Quest Route")
+	header:RegisterForDrag("LeftButton")
+	header:RegisterForClicks("RightButtonUp")
+	header:SetScript("OnDragStart", function()
+		if not (ns.db.trackerLocked or ns.db.trackerAttach) then
+			frame:StartMoving()
+			frame.moving = true
+		end
+	end)
+	header:SetScript("OnDragStop", function()
+		if not frame.moving then return end
+		frame.moving = nil
+		frame:StopMovingOrSizing()
+		SavePosition()
+	end)
+	header:SetScript("OnClick", function(self) HeaderMenu(self) end)
+	header:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		GameTooltip_SetTitle(GameTooltip, "QuestPlanner")
+		GameTooltip_AddNormalLine(GameTooltip, ns.db.trackerAttach and "Attached below the quest tracker. Right-click for options."
+			or "Drag to move. Right-click for options.")
+		GameTooltip:Show()
+	end)
+	header:SetScript("OnLeave", GameTooltip_Hide)
+
+	-- Blizzard's collapse button (ObjectiveTrackerContainerMinimizeButtonTemplate)
+	local min = CreateFrame("Button", nil, header)
+	min:SetSize(18, 19)
+	min:SetPoint("RIGHT", -1, 0)
+	min:SetHighlightAtlas("ui-questtrackerbutton-red-highlight", "ADD")
+	min:SetScript("OnClick", function()
+		ns.db.trackerCollapsed = not ns.db.trackerCollapsed
+		TR.Refresh()
+	end)
+	header.Min = min
+
+	body = CreateFrame("Frame", nil, frame)
+	body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4)
+	body:SetWidth(WIDTH)
+	body:SetHeight(1)
+	body.Footer = body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	body.Footer:SetJustifyH("LEFT")
+	body.Footer:SetWidth(WIDTH - INDENT)
+end
+
+local function AcquireBlock(i)
+	local b = blocks[i]
+	if b then return b end
+	b = CreateFrame("Button", nil, body)
+	b:SetWidth(WIDTH - 4)
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	b.lines = {}
+	b.Title = b:CreateFontString(nil, "ARTWORK", LineFont())
+	b.Title:SetPoint("TOPLEFT", 0, 0)
+	b.Title:SetWidth(WIDTH - 10)
+	b.Title:SetJustifyH("LEFT")
+	b:SetScript("OnClick", function(self, button)
+		if button == "RightButton" then TR.StepMenu(self, self.step) else PL.GoTo(self.step) end
+	end)
+	b:SetScript("OnEnter", function(self)
+		self.Title:SetTextColor(Color("HeaderHighlight", HIGHLIGHT_FONT_COLOR))
+		TR.ShowStepTooltip(self, self.step)
+	end)
+	b:SetScript("OnLeave", function(self)
+		self.Title:SetTextColor(Color("Header", NORMAL_FONT_COLOR))
+		GameTooltip_Hide()
+	end)
+	blocks[i] = b
+	return b
+end
+
+local function AcquireLine(b, i)
+	local l = b.lines[i]
+	if l then return l end
+	l = b:CreateFontString(nil, "ARTWORK", LineFont())
+	l:SetJustifyH("LEFT")
+	l:SetWidth(WIDTH - INDENT - 10)
+	l.Check = b:CreateTexture(nil, "ARTWORK")
+	l.Check:SetAtlas("ui-questtracker-tracker-check", false)
+	l.Check:SetSize(12, 12)
+	l.Check:SetPoint("TOPRIGHT", l, "TOPLEFT", -1, 0)
+	b.lines[i] = l
+	return l
+end
+
+-- Fills a block; returns its height
+local function FillBlock(b, step, isCurrent)
+	b.step = step
+	local leg = isCurrent and PL.StepLeg(step.index)
+	local time = leg and T.TimeText(leg.cost)
+	b.Title:SetText(("%d. %s%s"):format(step.index, TR.StepTitle(step), time and ("  ·  " .. time) or ""))
+	b.Title:SetTextColor(Color("Header", NORMAL_FONT_COLOR))
+	local y = -(b.Title:GetStringHeight() + LINE_GAP)
+	local n = 0
+	local function Line(text, r, g, bl, done)
+		n = n + 1
+		local l = AcquireLine(b, n)
+		l:ClearAllPoints()
+		l:SetPoint("TOPLEFT", INDENT, y)
+		l:SetText(text)
+		l:SetTextColor(r, g, bl)
+		l.Check:SetShown(done or false)
+		l:Show()
+		y = y - (l:GetStringHeight() + LINE_GAP)
+	end
+	local dr, dg, db = Color("Complete", GRAY_FONT_COLOR)
+	for _, e in ipairs(step.tasks) do
+		if e.done then
+			Line(TR.TaskText(e), dr, dg, db, true)
+		else
+			Line("- " .. TR.TaskText(e), Color("Normal", HIGHLIGHT_FONT_COLOR))
+		end
+	end
+	local how = isCurrent and T.LegText(leg)
+	if how then Line(how, GRAY_FONT_COLOR:GetRGB()) end
+	for i = n + 1, #b.lines do
+		b.lines[i]:Hide()
+		b.lines[i].Check:Hide()
+	end
+	local h = -y
+	b:SetHeight(h)
+	return h
+end
+
+function TR.Refresh()
+	if not frame then return end
+	local s = ns.Enabled() and ns.db.showTracker and PL.State()
+	if not (s and #s.steps > 0) then
+		frame:Hide()
+		return
+	end
+	frame:Show()
+	if ns.db.trackerAttach then Place() end
+	local collapsed = ns.db.trackerCollapsed
+	header.Min:SetNormalAtlas(collapsed and "ui-questtrackerbutton-expand-all" or "ui-questtrackerbutton-collapse-all")
+	header.Min:SetPushedAtlas(collapsed and "ui-questtrackerbutton-expand-all-pressed" or "ui-questtrackerbutton-collapse-all-pressed")
+	local used = 0
+	local y = 0
+	if not collapsed then
+		if not s.current then
+			body.Footer:ClearAllPoints()
+			body.Footer:SetPoint("TOPLEFT", INDENT, 0)
+			body.Footer:SetText("Every step is done. Add more quests: /qp")
+			y = -body.Footer:GetStringHeight()
+		else
+			local last = math.min(#s.steps, s.current + (ns.db.trackerSteps or 5) - 1)
+			for i = s.current, last do
+				local step = s.steps[i]
+				used = used + 1
+				local b = AcquireBlock(used)
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", 4, y)
+				local h = FillBlock(b, step, i == s.current)
+				b:Show()
+				y = y - h - BLOCK_GAP
+			end
+			local left = 0
+			for i = s.current, #s.steps do
+				if not s.steps[i].done then left = left + 1 end
+			end
+			body.Footer:ClearAllPoints()
+			body.Footer:SetPoint("TOPLEFT", INDENT, y)
+			body.Footer:SetText(("%d steps, %d quests, about %s left"):format(left, s.questsLeft, T.TimeText(s.timeLeft)))
+			y = y - body.Footer:GetStringHeight()
+		end
+		body.Footer:Show()
+	else
+		body.Footer:Hide()
+	end
+	for i = used + 1, #blocks do blocks[i]:Hide() end
+	body:SetHeight(math.max(1, -y))
+	body:SetShown(not collapsed)
+	frame:SetHeight(HEADER_H + (collapsed and 0 or (4 - y)))
+end
+
+function TR.SetAttached(on)
+	ns.db.trackerAttach = on and true or false
+	if frame then
+		Place()
+		TR.Refresh()
+	end
+end
+
+function TR.Init()
+	if frame then return end
+	Build()
+	-- the attached tracker follows Blizzard's as it lays out, collapses, shows and hides
+	-- (post-hooks; the move waits a frame so Blizzard's layout has settled)
+	local bt = rawget(_G, "ObjectiveTrackerFrame")
+	if bt then
+		local pending
+		local function Follow()
+			if not ns.db.trackerAttach or pending then return end
+			pending = true
+			C_Timer.After(0, function()
+				pending = false
+				ns.SafeCall("tracker", Place)
+			end)
+		end
+		bt:HookScript("OnShow", Follow)
+		bt:HookScript("OnHide", Follow)
+		if bt.Update then hooksecurefunc(bt, "Update", Follow) end
+		if bt.SetCollapsed then hooksecurefunc(bt, "SetCollapsed", Follow) end
+	end
+	TR.Refresh()
+end
