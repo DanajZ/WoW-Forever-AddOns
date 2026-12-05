@@ -91,6 +91,16 @@ def _Clean(record):
 	return {k: v for k, v in record.items() if v not in (None, "", 0, [], {})}
 
 
+def _Groups(value, n):
+	"""A QuestieDB positional list ({NPCs, objects, items} for startedBy) as a list of n groups.
+	A sparse Lua list arrives as a JSON object keyed by 1-based position: {"3": [10454]} (quest
+	3373 starts only from an item). Reading that as a list would take the key "3" for an NPC id."""
+	if isinstance(value, dict):
+		value = [value.get(str(i + 1)) for i in range(n)]
+	value = list(value or ())[:n]
+	return value + [None] * (n - len(value))
+
+
 def _Spawns(q):
 	"""QuestieDB spawns -> {areaID: [(x, y)]}"""
 	s = q.get("spawns") or {}
@@ -137,13 +147,15 @@ class Context:
 		for kind, source, quest, role in conn.execute("SELECT kind, source, quest, role FROM classic_quest_relation"):
 			self._Relate(kind, source, quest, role)
 		for quest, q in self.qQuest.items():
-			starts, ends = q.get("startedBy") or [], q.get("finishedBy") or []
+			starts, ends = _Groups(q.get("startedBy"), 3), _Groups(q.get("finishedBy"), 2)
 			for kind, ids in zip(("c", "o", "i"), starts):
 				for i in ids or ():
-					self._Relate(kind, i, quest, "start")
+					if isinstance(i, int):
+						self._Relate(kind, i, quest, "start")
 			for kind, ids in zip(("c", "o"), ends):
 				for i in ids or ():
-					self._Relate(kind, i, quest, "end")
+					if isinstance(i, int):
+						self._Relate(kind, i, quest, "end")
 
 		self.vendorsByNpc, self.vendorsByItem = defaultdict(dict), defaultdict(dict)
 		for npc, item, maxCount in conn.execute("SELECT npc, item, max_count FROM classic_vendor ORDER BY npc, item"):

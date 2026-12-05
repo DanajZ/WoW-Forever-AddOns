@@ -63,7 +63,9 @@ def _TurnIn(ctx, quest, npcs):
 	q = ctx.qQuest[quest]
 	turnIn = []
 	for field in ("finishedBy", "startedBy"):
-		group = (q.get(field) or [None])[0]  # [0] = NPCs, [1] = objects, [2] = items
+		value = q.get(field)
+		# [0] = NPCs, [1] = objects, [2] = items; a sparse list arrives as {"3": [...]} (1-based keys)
+		group = value.get("1") if isinstance(value, dict) else (value or [None])[0]
 		turnIn = sorted({n for n in (group or []) if isinstance(n, int)})
 		if turnIn:
 			break
