@@ -17,8 +17,15 @@ local function API()
 	return api and api.IsReady() and api or nil
 end
 
+-- ids only: a stray non-number (bad data) would break every ForeverDB lookup it reaches
 local function AsList(v)
-	if type(v) == "table" then return v end
+	if type(v) == "table" then
+		local out = {}
+		for _, x in ipairs(v) do
+			if type(x) == "number" then out[#out + 1] = x end
+		end
+		return out
+	end
 	if type(v) == "number" and v ~= 0 then return { v } end
 	return {}
 end
