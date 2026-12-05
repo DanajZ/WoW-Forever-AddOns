@@ -70,3 +70,10 @@ files["addons/FavoriteItems/"] = {
 		"BINDING_HEADER_FAVORITEITEMS", "BINDING_NAME_FAVORITEITEMS_TOGGLE",
 	},
 }
+
+files["addons/QuestPlanner/"] = {
+	globals = {
+		"QuestPlannerDB", "QuestPlannerCharDB",
+		"SLASH_QUESTPLANNER1", "SLASH_QUESTPLANNER2",
+	},
+}

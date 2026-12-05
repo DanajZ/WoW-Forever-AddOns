@@ -1,0 +1,133 @@
+local _, ns = ...
+
+-- The options panel (Esc > Options > AddOns > QuestPlanner, or /qp options)
+local O = {}
+ns.Options = O
+
+local category
+
+function O.Open()
+	if category and Settings and Settings.OpenToCategory then
+		Settings.OpenToCategory(category:GetID())
+	end
+end
+
+local SPEEDS = {
+	{ 0, "By level (on foot, a mount from 40)" },
+	{ 7, "On foot (7 yards/s)" },
+	{ 11.2, "60% mount (11.2 yards/s)" },
+	{ 14, "100% mount (14 yards/s)" },
+}
+
+local function Rebuild()
+	ns.Travel.Reset()
+	if ns.Enabled() and ns.Plan.HasQuests() then ns.SafeCall("route", ns.Plan.Build) end
+end
+
+local function BuildPanel()
+	local panel = CreateFrame("Frame")
+	panel.name = "QuestPlanner"
+
+	local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+	title:SetPoint("TOPLEFT", 16, -16)
+	title:SetText("QuestPlanner")
+	local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
+	sub:SetText("The fastest route through any quests: pickups, objectives and turn-ins, with flight paths, boats and zeppelins.")
+
+	local y = -60
+	local function Section(text)
+		local t = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+		t:SetPoint("TOPLEFT", 16, y)
+		t:SetText(text)
+		y = y - 22
+	end
+	local function Check(key, text, tip, onChange, indent)
+		local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+		cb:SetPoint("TOPLEFT", indent or 20, y)
+		local label = cb.Text or cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		if not cb.Text then label:SetPoint("LEFT", cb, "RIGHT", 2, 0) end
+		label:SetText(text)
+		cb:SetScript("OnShow", function(self) self:SetChecked(ns.db[key]) end)
+		cb:SetScript("OnClick", function(self)
+			ns.db[key] = self:GetChecked() and true or false
+			if onChange then ns.SafeCall("option " .. key, onChange) end
+		end)
+		if tip then
+			cb:SetScript("OnEnter", function(self)
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip_SetTitle(GameTooltip, text)
+				GameTooltip_AddNormalLine(GameTooltip, tip, true)
+				GameTooltip:Show()
+			end)
+			cb:SetScript("OnLeave", GameTooltip_Hide)
+		end
+		y = y - 28
+		return cb
+	end
+	local function Redraw() ns.Changed() end
+
+	local enable = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+	enable:SetPoint("TOPLEFT", 16, y)
+	local enableLabel = enable.Text or enable:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	if not enable.Text then enableLabel:SetPoint("LEFT", enable, "RIGHT", 2, 0) end
+	enableLabel:SetText("Enable QuestPlanner")
+	enable:SetScript("OnShow", function(self) self:SetChecked(ns.db.enabled) end)
+	enable:SetScript("OnClick", function(self) ns.SetEnabled(self:GetChecked()) end)
+	y = y - 36
+
+	Section("Route")
+	Check("useFlights", "Use flight paths", "Fly between the flight points you know when that's faster than riding.", Rebuild)
+	Check("allFlightPaths", "Plan as if every flight path were known", "For planning ahead: use every flight point of your faction, even ones you haven't discovered.", Rebuild, 40)
+	Check("useTransports", "Use boats, zeppelins and the tram", "Cross to other continents and islands by boat, zeppelin or the Deeprun Tram.", Rebuild)
+	Check("autoPrereqs", "Add the quests a quest needs first", "Adding a quest also adds earlier quests of its chain you haven't done.")
+	Check("skipDungeons", "Leave out dungeon and raid quests", "Keep them in your list (marked as left out) but don't route them, for when you're questing solo. Otherwise what has to be done inside a dungeon is one step at its entrance.", Rebuild)
+	local speed = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+	speed:SetPoint("TOPLEFT", 26, y - 2)
+	speed:SetWidth(260)
+	speed:SetupMenu(function(_, root)
+		root:CreateTitle("Travel speed on the ground")
+		for _, s in ipairs(SPEEDS) do
+			root:CreateRadio(s[2], function() return (ns.db.travelSpeed or 0) == s[1] end,
+				function()
+					ns.db.travelSpeed = s[1]
+					Rebuild()
+				end)
+		end
+	end)
+	y = y - 38
+
+	Section("Showing the route")
+	Check("showTracker", "Route tracker", "The next steps on screen, styled like the quest tracker. Drag its header to move it.", Redraw)
+	Check("trackerAttach", "Attach it below the quest tracker", "The route tracker sits right under Blizzard's quest tracker and moves down as that grows, so they never overlap. Also in the route tracker's right-click menu.",
+		function() ns.Tracker.SetAttached(ns.db.trackerAttach) end, 40)
+	Check("showMapRoute", "Route on the world map", "The line from you through the steps, bending through flight points and docks, with numbered steps.", Redraw)
+	Check("showMapAreas", "Current step's area on the world map", "Where the mobs or items of the current step spawn, in gold.", Redraw)
+	Check("minimapStep", "Next step on the minimap", "Its numbered marker, held on the minimap's edge while it's farther away.", Redraw)
+	Check("minimapDots", "Current step's spawns on the minimap", "Gold dots where its mobs or items are.", Redraw)
+	Check("dbButtons", "Buttons on ForeverDB pages", "Add to Quest Route on quest pages, Add Its Quests on quest givers.")
+
+	local x = 20
+	y = y - 6
+	for _, def in ipairs({
+		{ "Quest Route", function() ns.Window.Show() end },
+		{ "Import Quest Log", function() SlashCmdList.QUESTPLANNER("import") end },
+		{ "Recalculate Route", function() SlashCmdList.QUESTPLANNER("route") end },
+	}) do
+		local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+		b:SetText(def[1])
+		b:SetSize(b:GetTextWidth() + 30, 22)
+		b:SetPoint("TOPLEFT", x, y)
+		b:SetScript("OnClick", def[2])
+		x = x + b:GetWidth() + 8
+	end
+
+	if Settings and Settings.RegisterCanvasLayoutCategory then
+		category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
+		Settings.RegisterAddOnCategory(category)
+	end
+end
+
+function O.Init()
+	ns.SafeCall("options panel", BuildPanel)
+end
