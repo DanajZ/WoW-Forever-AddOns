@@ -1,5 +1,7 @@
 # ForeverDB changelog
 
+- Fix (data): 398 quests that start from an item (The Essence of Eranikus, ...) listed a bogus quest giver "3" (QuestieDB stores their sparse giver list as `{"3": [item]}`, which the exporter read as an NPC id), and some lost their starting item. Their records now have the item only.
+
 - Disenchant results in item tooltips (off by default; Esc > Options > AddOns > ForeverDB > "Disenchant results in item tooltips"): bag, bank, loot and chat-link tooltips get a line like "Disenchant: 75% Strange Dust, 20% Greater Magic Essence, 5% Small Glimmering Shard". Rates are CMaNGOS's vanilla tables, not observed on Forever.
 - Data: Everloot drop rates refreshed (as of 2026-11-27).
 - Fix: the item page's "Disenchants into" and "Contains" sections listed the wrong items and chances (the records store item/chance pairs; the page read them as kind/item/chance triples).

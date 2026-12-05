@@ -4,13 +4,19 @@ local _, ns = ...
 --   ns.cdb.quests = { { id, auto, forQuest } }  (auto: added because forQuest needs it first)
 --   ns.cdb.route  = { at, tasks = { task (Quests.lua, place without its world position), travel }, cost, stats }
 -- Building: each quest you can do becomes its tasks (Quests.Tasks); tasks already done are left out;
--- precedence rules tie them together; Route.Solve orders them from where you stand.
+-- precedence rules tie them together; Route.Solve orders them from where you stand, everything inside
+-- one dungeon as a single run (Visits).
 -- Steps: consecutive tasks at the same spot (turn in one quest, pick up the next) are one step.
 local PL = {}
 ns.Plan = PL
 local Q, T, RT = ns.Quests, ns.Travel, ns.Route
 
 local MAX_PREREQ_DEPTH = 25
+-- Raise this when the planner turns quests into different tasks: a saved route built by an older
+-- version (no `version`, or a lower one) is planned again at login, so it gains the new steps.
+-- 2: dungeon objectives, givers and turn-ins get a step at the entrance.
+-- 3: everything inside one dungeon is one run.
+local ROUTE_VERSION = 3
 local notes = {}       -- [questID] = { text } from the last build: what couldn't be placed
 local state            -- PL.State() cache, dropped by PL.Invalidate()
 local legCache = {}
@@ -175,6 +181,120 @@ local function SavedTask(t)
 		sources = t.sources, obj = t.obj, objs = t.objs, questOnly = t.questOnly, startItem = t.startItem, dungeon = t.dungeon }
 end
 
+-- Whether the visits' rules ({ preds = { visit index } }) have no cycle (Kahn's algorithm)
+local function Acyclic(visits)
+	local waiting, succs, ready = {}, {}, {}
+	for i, v in ipairs(visits) do
+		waiting[i] = #v.preds
+		succs[i] = succs[i] or {}
+		for _, p in ipairs(v.preds) do
+			succs[p] = succs[p] or {}
+			tinsert(succs[p], i)
+		end
+		if waiting[i] == 0 then ready[#ready + 1] = i end
+	end
+	local seen = 0
+	while #ready > 0 do
+		local i = tremove(ready)
+		seen = seen + 1
+		for _, s in ipairs(succs[i]) do
+			waiting[s] = waiting[s] - 1
+			if waiting[s] == 0 then ready[#ready + 1] = s end
+		end
+	end
+	return seen == #visits
+end
+
+-- The visits the solver orders: each task on its own, except that everything inside one dungeon
+-- (objectives, givers and turn-ins there, of any quest) is one run, done once. The solver only
+-- counts travel, so to it two runs cost no more than one; in play a second run is a whole extra
+-- dungeon. A dungeon stays split when one run can't work (a quest turned in outside unlocks
+-- another inside: merging would make a cycle).
+-- tasks: the route's tasks; before: [task] = { predecessor tasks }.
+-- Returns { { tasks = { in order }, w, preds = { visit index } } }, how many dungeons were merged.
+local function Visits(tasks, before)
+	local groupOf, groups, order = {}, {}, {}
+	for _, t in ipairs(tasks) do
+		local area = t.dungeon and t.place.area
+		if area then
+			if not groups[area] then
+				groups[area] = {}
+				order[#order + 1] = area
+			end
+			tinsert(groups[area], t)
+		end
+	end
+
+	-- visits from the current grouping (groupOf[task] = area, or nil: on its own)
+	local function Build()
+		local visits, visitOf, byArea = {}, {}, {}
+		for _, t in ipairs(tasks) do
+			local area = groupOf[t]
+			local i = area and byArea[area]
+			if not i then
+				visits[#visits + 1] = { tasks = {}, w = t.place.w, preds = {} }
+				i = #visits
+				if area then byArea[area] = i end
+			end
+			tinsert(visits[i].tasks, t)
+			visitOf[t] = i
+		end
+		for i, v in ipairs(visits) do
+			local has = {}
+			for _, t in ipairs(v.tasks) do
+				for _, p in ipairs(before[t] or {}) do
+					local pv = visitOf[p]
+					if pv and pv ~= i and not has[pv] then
+						has[pv] = true
+						tinsert(v.preds, pv)
+					end
+				end
+			end
+		end
+		return visits
+	end
+
+	local merged = 0
+	for _, area in ipairs(order) do
+		if #groups[area] > 1 then
+			for _, t in ipairs(groups[area]) do groupOf[t] = area end
+			if Acyclic(Build()) then
+				merged = merged + 1
+			else
+				for _, t in ipairs(groups[area]) do groupOf[t] = nil end
+			end
+		end
+	end
+	local visits = Build()
+
+	-- inside a run, tasks in an order that keeps the rules (a pickup inside before the objectives)
+	for _, v in ipairs(visits) do
+		if #v.tasks > 1 then
+			local inRun, done, sorted = {}, {}, {}
+			for _, t in ipairs(v.tasks) do inRun[t] = true end
+			while #sorted < #v.tasks do
+				local progress = false
+				for _, t in ipairs(v.tasks) do
+					if not done[t] then
+						local ready = true
+						for _, p in ipairs(before[t] or {}) do
+							if inRun[p] and not done[p] then ready = false break end
+						end
+						if ready then
+							done[t] = true
+							sorted[#sorted + 1] = t
+							progress = true
+						end
+					end
+				end
+				if not progress then break end  -- can't happen: the merge was checked for cycles
+			end
+			if #sorted == #v.tasks then v.tasks = sorted end
+		end
+	end
+	return visits, merged
+end
+
 function PL.PlaceWorld(place)
 	return place and T.World(place.uiMap, place.x, place.y)
 end
@@ -243,39 +363,39 @@ function PL.Build(announce)
 		end
 	end
 
-	local index = {}
-	for i, t in ipairs(tasks) do index[t] = i end
+	-- the solver orders visits: one per task, except one run per dungeon (Visits)
+	local visits, merged = Visits(tasks, before)
 	local items = {}
-	for i, t in ipairs(tasks) do
-		local preds = {}
-		for _, p in ipairs(before[t] or {}) do preds[#preds + 1] = index[p] end
-		items[i] = { w = t.place.w, preds = preds }
-	end
+	for i, v in ipairs(visits) do items[i] = { w = v.w, preds = v.preds } end
 	local order, stats = RT.Solve(items, here, T.Cost)
+	stats.dungeonRuns = merged
 
-	local route = { at = time(), tasks = {}, stats = stats, quests = quests, left = skippedQuests }
+	local route = { at = time(), version = ROUTE_VERSION, tasks = {}, stats = stats, quests = quests, left = skippedQuests }
 	local prevW = here
-	for _, i in ipairs(order) do
-		local t = tasks[i]
-		local saved = SavedTask(t)
-		saved.travel = T.Cost(prevW, t.place.w)
-		prevW = t.place.w
-		route.tasks[#route.tasks + 1] = saved
+	for _, vi in ipairs(order) do
+		for _, t in ipairs(visits[vi].tasks) do
+			local saved = SavedTask(t)
+			saved.travel = T.Cost(prevW, t.place.w)
+			prevW = t.place.w
+			route.tasks[#route.tasks + 1] = saved
+		end
 	end
-	route.cost = stats.cost
+	-- the legs as saved (a dungeon with two entrances: the solver saw the run at the first one)
+	route.cost = 0
+	for _, saved in ipairs(route.tasks) do route.cost = route.cost + (saved.travel or 0) end
 	ns.cdb.route = route
-	ns.Log(("route: %d tasks, %d quests, %s -> %s, 2-opt %d, Or-opt %d, %d passes, %.0f ms%s%s"):format(#order, quests,
+	ns.Log(("route: %d tasks, %d quests, %s -> %s, 2-opt %d, Or-opt %d, %d passes, %.0f ms%s%s"):format(#route.tasks, quests,
 		T.TimeText(stats.initial), T.TimeText(stats.cost), stats.twoOpt or 0, stats.orOpt or 0, stats.passes or 0, stats.ms or 0,
 		stats.budgetHit and " (time budget hit)" or "", stats.cycle and " (prerequisite cycle)" or ""))
 	PL.Invalidate()
 	local s = PL.State()
 	local steps = s and #s.steps or 0
 	if announce then
-		ns.Print(("route: %d steps for %d quests, about %s of travel%s."):format(steps, quests, T.TimeText(stats.cost),
+		ns.Print(("route: %d steps for %d quests, about %s of travel%s."):format(steps, quests, T.TimeText(route.cost),
 			(stats.initial and stats.initial > stats.cost + 1) and (" (2-opt and Or-opt saved " .. T.TimeText(stats.initial - stats.cost) .. ")") or ""))
 		if skippedQuests > 0 then ns.Print(skippedQuests .. " quests left out (completed or not available to you). /qp list") end
 	elseif #order > 0 then
-		ns.Print(("route: %d steps, about %s of travel."):format(steps, T.TimeText(stats.cost)))
+		ns.Print(("route: %d steps, about %s of travel."):format(steps, T.TimeText(route.cost)))
 	end
 	ns.Changed()
 end
@@ -405,10 +525,10 @@ function PL.Describe()
 		return out
 	end
 	local st = route.stats or {}
-	out[#out + 1] = ("route: built %s, %d tasks for %d quests (%d left out); travel %s, nearest neighbour gave %s"):format(
-		date("%Y-%m-%d %H:%M", route.at or 0), #route.tasks, route.quests or 0, route.left or 0, T.TimeText(st.cost), T.TimeText(st.initial))
-	out[#out + 1] = ("  solver: 2-opt swaps %d, Or-opt moves %d, %d passes, matrix %.0f ms, total %.0f ms%s%s%s"):format(
-		st.twoOpt or 0, st.orOpt or 0, st.passes or 0, st.matrixMs or 0, st.ms or 0, st.budgetHit and ", time budget hit" or "",
+	out[#out + 1] = ("route: built %s (planner v%d, current v%d), %d tasks for %d quests (%d left out); travel %s, nearest neighbour gave %s"):format(
+		date("%Y-%m-%d %H:%M", route.at or 0), route.version or 1, ROUTE_VERSION, #route.tasks, route.quests or 0, route.left or 0, T.TimeText(st.cost), T.TimeText(st.initial))
+	out[#out + 1] = ("  solver: %d visits (%d dungeons as one run), 2-opt swaps %d, Or-opt moves %d, %d passes, matrix %.0f ms, total %.0f ms%s%s%s"):format(
+		st.n or 0, st.dungeonRuns or 0, st.twoOpt or 0, st.orOpt or 0, st.passes or 0, st.matrixMs or 0, st.ms or 0, st.budgetHit and ", time budget hit" or "",
 		st.cycle and ", prerequisite CYCLE" or "", st.broken and ", order BROKEN" or "")
 	local s = PL.State()
 	if s then
@@ -462,4 +582,23 @@ function PL.Init()
 			ns.Changed()
 		end
 	end)
+	PL.RebuildIfStale()
+end
+
+-- A route saved by an older planner lacks steps the current one makes (a dungeon run between a
+-- quest's pickup and turn-in): plan it again once ForeverDB has loaded and you have a position
+local STALE_TRIES, STALE_WAIT = 10, 2
+function PL.RebuildIfStale(try)
+	try = try or 1
+	local route = ns.cdb.route
+	if not (ns.Enabled() and route and PL.HasQuests()) or (route.version or 0) >= ROUTE_VERSION then return end
+	local api = rawget(_G, "ForeverDB")
+	if not (api and api.IsReady() and T.PlayerWorld()) then
+		-- not ready yet (or in an instance, where you have no position): later
+		if try < STALE_TRIES then C_Timer.After(STALE_WAIT, function() PL.RebuildIfStale(try + 1) end) end
+		return
+	end
+	ns.Log(("route from an older version (%s), planning it again"):format(tostring(route.version or 1)))
+	ns.Print("the route was planned by an older version; planning it again.")
+	ns.SafeCall("route", PL.Build)
 end

@@ -74,6 +74,8 @@ end
 function ns.SafeCall(label, fn, ...)
 	local ok, a, b, c = xpcall(fn, function(err)
 		ns.lastError = label .. ": " .. tostring(err)
+		-- where it came from: the error alone names only the innermost line (often in another addon)
+		ns.lastStack = debugstack and debugstack(2, 8, 0) or nil
 		ns.Log("ERROR " .. ns.lastError)
 		return err
 	end, ...)
@@ -154,6 +156,9 @@ local function Debug()
 	for _, line in ipairs(ns.Travel.Describe()) do print("  " .. line) end
 	for _, line in ipairs(ns.Plan.Describe()) do print("  " .. line) end
 	print("  last error:", ns.lastError or "none")
+	if ns.lastStack then
+		for line in string.gmatch(ns.lastStack, "[^\n]+") do print("      " .. line) end
+	end
 	for i = math.max(1, #ns.log - 9), #ns.log do print("   ", ns.log[i]) end
 end
 
