@@ -261,7 +261,43 @@ function Q.Prereqs(id, preferred)
 		local q = -r.prev
 		if not Q.IsCompleted(q) and not Q.InLog(q) then Need(q, "active") end
 	end
+	-- objective items that only another quest gives (The Green Hills of Stranglethorn: each
+	-- chapter is the reward of its own quest): one of those quests, turned in first
+	local provided = {}
+	for _, row in ipairs(Pairs(r.srcitem)) do provided[row[1]] = true end
+	for _, row in ipairs(Pairs(r.item)) do
+		local itemID, count = row[1], row[2] or 1
+		local from = not provided[itemID] and Q.OnlyFromQuests(itemID)
+		local have = C_Item and C_Item.GetItemCount and (C_Item.GetItemCount(itemID) or 0) >= count
+		if from and not have then
+			local pick, done = nil, false
+			for _, q in ipairs(from) do
+				if q ~= id and Q.IsCompleted(q) then done = true end
+			end
+			if not done then
+				for _, q in ipairs(from) do
+					if not pick and q ~= id and preferred and preferred[q] then pick = q end
+				end
+				for _, q in ipairs(from) do
+					if not pick and q ~= id and Q.Get(q) and not Q.Blocked(q) then pick = q end
+				end
+				Need(pick, "done")
+			end
+		end
+	end
 	return out
+end
+
+-- The quests that reward an item nothing drops, holds or sells (ForeverDB's rew), or nil
+function Q.OnlyFromQuests(itemID)
+	local api = API()
+	local item = api and api.Get("item", itemID)
+	if not (item and type(item.rew) == "table" and #item.rew > 0) then return nil end
+	if (type(item.src) == "table" and #item.src > 0) or (type(item.qsrc) == "table" and #item.qsrc > 0)
+		or (type(item.ven) == "table" and #item.ven > 0) then
+		return nil
+	end
+	return AsList(item.rew)
 end
 
 ---------------------------------------------------------------------------
@@ -289,6 +325,24 @@ local function ItemSources(itemID)
 	end
 	local vendors = {}
 	local item = api and api.Get("item", itemID)
+	if #sources == 0 and item and type(item.qsrc) == "table" then
+		-- QuestieDB's droppers (no chance known; quest items that drop only on the quest). A
+		-- container that holds it (kind 5) counts by what drops or holds the container.
+		local function Add(code, id, depth)
+			if code == 1 then
+				sources[#sources + 1] = { kind = "npc", id = id, weight = 1 }
+			elseif code == 4 then
+				sources[#sources + 1] = { kind = "object", id = id, weight = 1 }
+			elseif code == 5 and depth == 0 then
+				local box = api.Get("item", id)
+				local src = box and box.src or {}            -- triples: kind, id, chance
+				for i = 1, #src - 2, 3 do Add(src[i], src[i + 1], 1) end
+				for _, row in ipairs(Pairs(box and box.qsrc)) do Add(row[1], row[2], 1) end
+			end
+		end
+		for _, row in ipairs(Pairs(item.qsrc)) do Add(row[1], row[2], 0) end
+		if #sources > 0 then questOnly = true end
+	end
 	if item and item.ven then
 		for _, row in ipairs(Pairs(item.ven)) do vendors[#vendors + 1] = row[1] end
 	end
@@ -374,6 +428,27 @@ function Q.Tasks(id, here)
 		tinsert(d.parts, label)
 		d.label = (door.raid and "Raid " or "Run ") .. door.name .. ": " .. table.concat(d.parts, ", ")
 	end
+	-- An objective with no location of its own (an item a scripted event gives, a crafted item, a
+	-- spell to cast) is never dropped: a turn-in straight after the pickup would skip it.
+	--   * in a quest whose zone is a dungeon (The God Hakkar: Sunken Temple): part of that run
+	--   * else a step at the quest giver (or the turn-in), saying where it comes from if known
+	--   * only a quest with neither stays a note
+	local questDoor
+	local fallback = pickup or turnin
+	local function Unplaced(label, obj, reason, hint)
+		if questDoor == nil then
+			questDoor = (type(r.zone) == "number" and r.zone > 0 and P.DungeonEntrance(r.zone, near)) or false
+		end
+		if questDoor then
+			Inside(questDoor, label, obj)
+		elseif fallback then
+			tasks[#tasks + 1] = { kind = "objective", label = label .. " (" .. (hint or "location unknown: see the quest text") .. ")",
+				place = fallback, questOnly = true, obj = obj, unknown = true }
+			Note(label .. ": " .. reason .. "; a step at " .. fallback.name)
+		else
+			Note(label .. ": " .. reason)
+		end
+	end
 	for _, row in ipairs(Pairs(r.kill)) do
 		local target, count = row[1], row[2] or 1
 		local kind = target < 0 and "object" or "npc"
@@ -388,7 +463,7 @@ function Q.Tasks(id, here)
 		elseif inside then
 			Inside(inside, label, obj)
 		else
-			Note(label .. ": " .. whyNot)
+			Unplaced(label, obj, whyNot)
 		end
 	end
 	for _, row in ipairs(Pairs(r.item)) do
@@ -414,19 +489,20 @@ function Q.Tasks(id, here)
 			elseif inside then
 				Inside(inside, label, obj)
 			else
-				Note(label .. ": " .. (whyNot or "no known source"))
+				local from = Q.OnlyFromQuests(itemID)
+				Unplaced(label, obj, whyNot or "no known source", from and ("reward of " .. Q.Name(from[1])))
 			end
 		end
 	end
 	for _, spell in ipairs(AsList(r.cast)) do
-		Note("Cast " .. P.Name("spell", spell) .. ": no location (do it where the quest text says)")
+		Unplaced("Cast " .. P.Name("spell", spell), nil, "no location", "where the quest text says")
 	end
 	if type(r.rrep) == "table" and r.rrep[1] then
 		Note("Reputation objective with " .. P.Name("faction", r.rrep[1]) .. ": no location")
 	end
 	if #AsList(r.kill) + #AsList(r.item) == 0 and r.ot and #r.ot > 0 and #AsList(r.cast) == 0 then
-		-- objectives the database has only as text (explore an area, an event): not on the route
-		Note("Objective without a location: " .. tostring(r.ot[1]))
+		-- objectives the database has only as text (explore an area, an event)
+		Unplaced(tostring(r.ot[1]), nil, "no location")
 	end
 
 	if turnin then
@@ -485,6 +561,7 @@ end
 
 -- A dungeon task's objectives, all finished?
 local function DungeonDone(task)
+	if #task.objs == 0 then return false end  -- nothing to check: done when the quest is (Q.TaskDone)
 	for _, obj in ipairs(task.objs) do
 		local _, _, finished = Q.Progress({ quest = task.quest, obj = obj })
 		if not finished then return false end
@@ -500,7 +577,7 @@ function Q.Progress(task)
 			local _, _, finished = Q.Progress({ quest = task.quest, obj = obj })
 			if finished then done = done + 1 end
 		end
-		return nil, nil, done == #task.objs
+		return nil, nil, #task.objs > 0 and done == #task.objs
 	end
 	if not task.obj then return nil end
 	if Q.InLog(task.quest) then
