@@ -218,6 +218,7 @@ class Context:
 			if area:
 				self.instanceArea[mapID] = area
 		self.areaUiMap = {a.get("AreaID"): a.get("UiMapID") for a in self.assign if a.get("AreaID")}
+		self.instanceAreas = set(self.instanceArea.values())
 
 	def _Relate(self, kind, source, quest, role):
 		self.relations[(kind, source)][role].add(quest)
@@ -250,11 +251,17 @@ class Context:
 		"""{areaID: [x1, y1, ...] tenths of a percent} or {areaID: count} for instances. QuestieDB first."""
 		out = {}
 		q = _Spawns(questie) if questie else {}
+		unknown = {}  # QuestieDB's own areas the client has no map for (dungeon wings 10000+, city halls)
 		if any(q.values()):
 			for area, pts in sorted(q.items()):
 				if pts:
-					out[area] = _Flat((round(px * 10), round(py * 10)) for px, py in pts)
-			return out
+					flat = _Flat((round(px * 10), round(py * 10)) for px, py in pts)
+					if self.KnownArea(area):
+						out[area] = flat
+					else:
+						unknown[area] = flat
+			if not unknown:
+				return out
 		prefer = questie.get("zoneID") if questie else None
 		counts = Counter()
 		for mapID, x, y in classicSpawns.get((kind, id_), ()):
@@ -269,7 +276,20 @@ class Context:
 		for area, n in counts.items():
 			if area not in out:
 				out[area] = n
+		if unknown and not out:
+			out = unknown  # no CMaNGOS spawns to place them by: keep QuestieDB's, as before
 		return dict(sorted(out.items()))
+
+	def KnownArea(self, area):
+		"""An area the client can show: it has a map, or is an instance's zone."""
+		return area in self.areaUiMap or area in self.instanceAreas
+
+	def HomeZone(self, questie, spawns):
+		"""The zone an NPC or object is listed under: QuestieDB's when the client knows it, else where most spawns are."""
+		zone = (questie or {}).get("zoneID")
+		if zone and (self.KnownArea(zone) or not spawns):
+			return zone
+		return max(spawns, key=lambda a: len(spawns[a]) if isinstance(spawns[a], list) else spawns[a]) if spawns else (zone or 0)
 
 	def Reaction(self, npc, ext):
 		"""(alliance, horde): 0 hostile, 1 neutral, 2 friendly."""
@@ -477,7 +497,7 @@ def _Npcs(ctx, writer, classicSpawns):
 		if not name:
 			continue
 		spawns = ctx.SpawnMap("c", npc, q, classicSpawns)
-		zone = q.get("zoneID") or (max(spawns, key=lambda a: len(spawns[a]) if isinstance(spawns[a], list) else spawns[a]) if spawns else 0)
+		zone = ctx.HomeZone(q, spawns)
 		loot = []
 		for kind in ("kill", "skin", "pickpocket"):
 			loot += [(KIND_CODE[kind], item, _Chance(ch, qu)) for item, ch, qu in ctx.dropsBySource.get((kind, npc), ())]
@@ -558,7 +578,7 @@ def _Objects(ctx, writer, classicSpawns):
 		if not name:
 			continue
 		spawns = ctx.SpawnMap("o", obj, q, classicSpawns)
-		zone = q.get("zoneID") or (max(spawns, key=lambda a: len(spawns[a]) if isinstance(spawns[a], list) else spawns[a]) if spawns else 0)
+		zone = ctx.HomeZone(q, spawns)
 		rel = ctx.relations.get(("o", obj), {})
 		loot = ctx.dropsBySource.get(("object", obj), ())
 		otype = c[2] if c else 0
