@@ -592,7 +592,17 @@ function PL.Describe()
 	end
 	local n = 0
 	for _, list in pairs(notes) do n = n + #list end
-	out[#out + 1] = "  unplaced objectives/givers: " .. n
+	out[#out + 1] = "  unplaced objectives/givers: " .. n .. (next(notes) and "" or " (filled in when the route is planned: /qp route)")
+	local ids = {}
+	for id, list in pairs(notes) do
+		if #list > 0 then ids[#ids + 1] = id end
+	end
+	table.sort(ids)
+	for _, id in ipairs(ids) do
+		for _, text in ipairs(notes[id]) do
+			out[#out + 1] = ("    %s: %s"):format(Q.LabelWithID(id), text)
+		end
+	end
 	return out
 end
 
@@ -612,7 +622,15 @@ function PL.Init()
 	local pending
 	f:SetScript("OnEvent", function(_, event, arg1)
 		if not ns.Enabled() then return end
-		if event == "PLAYER_LEVEL_UP" or event == "TAXIMAP_OPENED" then T.Reset() end
+		if event == "PLAYER_LEVEL_UP" then T.Reset() end
+		if event == "TAXIMAP_OPENED" then
+			T.Reset()
+			local ok, changed = pcall(T.LearnTaxi)
+			-- the route was planned with other flight paths: plan it again
+			if ok and changed and ns.db.useFlights and not ns.db.allFlightPaths and PL.HasQuests() then
+				ns.SafeCall("route", PL.Build)
+			end
+		end
 		if event == "QUEST_TURNED_IN" and PL.Has(arg1) then
 			ns.Print(Q.Label(arg1) .. " done.")
 		end

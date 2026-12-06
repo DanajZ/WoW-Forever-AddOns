@@ -295,9 +295,12 @@ function MO.Draw()
 	if pos then px, py = pos:GetXY() end
 	local prevX, prevY = px, py
 	local placed = {}
+	local limit, shown = ns.db.mapSteps or 0, 0
 	for i = s.current, #s.steps do
 		local step = s.steps[i]
+		if limit > 0 and shown >= limit then break end
 		if not step.done then
+			shown = shown + 1
 			local leg = PL.StepLeg(i)
 			-- each part through its bends (the zone crossings a walk goes through)
 			for _, part in ipairs(leg and leg.parts or {}) do
