@@ -1,5 +1,7 @@
 # QuestPlanner changelog
 
+- Quests set inside a dungeon by ForeverDB's data (like Ever After, picked up and turned in at the Rugged Traveler inside Blackrock Depths) are now picked up and turned in as part of that dungeon's run. Before, Ever After had no known quest giver.
+- The chat message asking you to talk to a flight master on each continent is gone. `/qp debug` still shows how many continents have no known flight paths yet.
 - `/qp debug` lists the objectives and quest givers the route couldn't place, by quest (such as "[56] Ever After (#82062): No known quest giver"), instead of only counting them.
 - Fix: the route used flight paths you don't have (Kargath to Flame Crest without knowing Flame Crest). On Forever the client reports every flight point as discovered outside a flight master, so QuestPlanner now learns your flight paths when you open a flight master's map, per character and continent, and plans the route again if they changed. On a continent where you haven't opened one yet, the route plans without flights there and says so once. `/qp debug` shows how many maps aren't learned yet.
 - Option to show only the next few steps on the world map (Esc > Options > AddOns > QuestPlanner > "Steps on the world map", under "Route on the world map": all, or the next 3, 5, 10 or 20). The line and numbered markers stop after that many steps. Default: all steps, as before.

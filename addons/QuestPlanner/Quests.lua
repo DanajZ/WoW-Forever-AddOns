@@ -433,9 +433,17 @@ function Q.Tasks(id, here)
 	local enders = Targets("npc", AsList(r.en))
 	for _, t in ipairs(Targets("object", AsList(r.eo))) do enders[#enders + 1] = t end
 
+	-- a quest set inside a dungeon (ForeverDB's inside, from the pipeline's overrides): pickup and
+	-- turn-in are part of that dungeon's run, even when the NPC also has spawns outside
+	local setInside = type(r.inside) == "number" and P.DungeonEntrance(r.inside, here) or nil
+
 	-- pickup: the quest giver nearest you, else the item that starts it
 	local pickup, why, entrance
-	if #starters > 0 then
+	if setInside and #starters > 0 then
+		pickup = setInside
+		tasks[#tasks + 1] = { kind = "pickup", label = "Pick up inside " .. setInside.name .. " from " .. P.Name(starters[1].kind, starters[1].id),
+			place = setInside, dungeon = true }
+	elseif #starters > 0 then
 		pickup, why, entrance = P.Fixed(starters, here)
 		if pickup then
 			tasks[#tasks + 1] = { kind = "pickup", label = "Pick up from " .. pickup.name, place = pickup }
@@ -462,7 +470,9 @@ function Q.Tasks(id, here)
 
 	-- turn-in: whoever ends it nearest the pickup
 	local turnin, turninInside
-	if #enders > 0 then
+	if setInside and #enders > 0 then
+		turnin, turninInside = setInside, true
+	elseif #enders > 0 then
 		turnin, why, entrance = P.Fixed(enders, pickup and pickup.w or here)
 		if not turnin and entrance then turnin, turninInside = entrance, true end
 		if not turnin then Note("Turn-in: " .. why) end
