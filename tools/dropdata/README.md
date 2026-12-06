@@ -35,6 +35,10 @@ python tools\dropdata\dropdata.py build --target foreverdb   # only ForeverDB's 
 python tools\dropdata\dropdata.py verify    # decode ForeverDB records back and check them
 ```
 
+`verify` also reports how QuestPlanner can place every quest objective: at a camp, inside an instance, at a
+vendor, through the quest that rewards the item, or only as a fallback (the quest's dungeon run, a "location
+unknown" step at the quest giver, or a note). The fallback lines are the data gaps worth closing.
+
 ForeverDB's TOC is rebuilt only when CMaNGOS, the game files or QuestieDB changed (or with `--force`); an
 Everloot-only change rewrites just `Rates.lua`. Output is deterministic, so an unchanged rebuild leaves git clean.
 The format (base64 + zlib + CBOR records in TOC metadata) is documented at the top of `foreverdb.py` and `metastore.py`.

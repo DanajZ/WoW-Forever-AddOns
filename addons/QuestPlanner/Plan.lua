@@ -16,7 +16,9 @@ local MAX_PREREQ_DEPTH = 25
 -- version (no `version`, or a lower one) is planned again at login, so it gains the new steps.
 -- 2: dungeon objectives, givers and turn-ins get a step at the entrance.
 -- 3: everything inside one dungeon is one run.
-local ROUTE_VERSION = 3
+-- 4: no objective is dropped: QuestieDB drop sources, quest-reward items as prerequisites, else a
+--    step in the quest's dungeon run or at the quest giver.
+local ROUTE_VERSION = 4
 local notes = {}       -- [questID] = { text } from the last build: what couldn't be placed
 local state            -- PL.State() cache, dropped by PL.Invalidate()
 local legCache = {}
