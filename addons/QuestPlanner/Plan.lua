@@ -18,7 +18,8 @@ local MAX_PREREQ_DEPTH = 25
 -- 3: everything inside one dungeon is one run.
 -- 4: no objective is dropped: QuestieDB drop sources, quest-reward items as prerequisites, else a
 --    step in the quest's dungeon run or at the quest giver.
-local ROUTE_VERSION = 4
+-- 5: of quests only one of which can be done (A Taste of Flame 4022 / 4023), the route keeps one.
+local ROUTE_VERSION = 5
 local notes = {}       -- [questID] = { text } from the last build: what couldn't be placed
 local state            -- PL.State() cache, dropped by PL.Invalidate()
 local legCache = {}
@@ -52,9 +53,40 @@ local function InPlan()
 	return set
 end
 
+-- A quest in the list that only one of can be done together with this one (Q.Alternatives), or nil
+function PL.AlternativeInPlan(id)
+	for _, e in ipairs(ns.cdb.quests) do
+		if Q.AreAlternatives(id, e.id) then return e.id end
+	end
+end
+
+-- Alternatives that are both in the list (from before this check, or added as you picked one up):
+-- the route keeps one, the one in your quest log, else the first in the list.
+-- Returns [left-out id] = the id kept instead.
+local function Superseded()
+	local out, kept = {}, {}
+	local function Pass(inLog)
+		for _, e in ipairs(ns.cdb.quests) do
+			local id = e.id
+			if not out[id] and not tContains(kept, id) and Q.InLog(id) == inLog and Q.Status(id) ~= "done" and not Q.Blocked(id) then
+				for _, k in ipairs(kept) do
+					if Q.AreAlternatives(id, k) then
+						out[id] = k
+						break
+					end
+				end
+				if not out[id] then kept[#kept + 1] = id end
+			end
+		end
+	end
+	Pass(true)
+	Pass(false)
+	return out
+end
+
 -- Adds a quest and (with autoPrereqs) what it needs first, without building
 local function AddOne(id, forQuest, added, depth)
-	if PL.Has(id) or depth > MAX_PREREQ_DEPTH then return end
+	if PL.Has(id) or depth > MAX_PREREQ_DEPTH or PL.AlternativeInPlan(id) then return end
 	tinsert(ns.cdb.quests, { id = id, auto = forQuest and true or nil, forQuest = forQuest })
 	added[#added + 1] = id
 	if ns.db.autoPrereqs then
@@ -80,6 +112,12 @@ function PL.Add(id)
 		ns.Print(Q.Label(id) .. " is already in your route.")
 		return
 	end
+	local alt = PL.AlternativeInPlan(id)
+	if alt then
+		ns.Print(("%s wasn't added: your route has %s, and only one of them can be done."):format(
+			Q.LabelWithID(id), Q.LabelWithID(alt)))
+		return
+	end
 	local added = {}
 	AddOne(id, nil, added, 0)
 	for i, qid in ipairs(added) do
@@ -99,7 +137,7 @@ function PL.AddMany(ids)
 	for _, id in ipairs(ids) do
 		if not Q.Get(id) then
 			unknown = unknown + 1
-		elseif PL.Has(id) then
+		elseif PL.Has(id) or PL.AlternativeInPlan(id) then
 			already = already + 1
 		else
 			AddOne(id, nil, added, 0)
@@ -161,8 +199,13 @@ end
 -- For the window and /qp list: { id, auto, forQuest, status, statusText, limits = { { text, blocking } }, blocked }
 function PL.Entries()
 	local out = {}
+	local superseded = Superseded()
 	for _, e in ipairs(ns.cdb.quests) do
 		local limits = Q.Limits(e.id)
+		if superseded[e.id] then
+			limits[#limits + 1] = { text = "Left out: you're doing " .. Q.LabelWithID(superseded[e.id])
+				.. " instead, and only one of them can be done", blocking = true }
+		end
 		local blocked = false
 		for _, l in ipairs(limits) do if l.blocking then blocked = true end end
 		for _, text in ipairs(notes[e.id] or {}) do limits[#limits + 1] = { text = text, blocking = false, note = true } end
@@ -309,11 +352,14 @@ function PL.Build(announce)
 	wipe(legCache)
 	local here = T.PlayerWorld()
 	local inPlan = InPlan()
+	local superseded = Superseded()
+	-- prerequisites then point at the alternative the route keeps
+	for id in pairs(superseded) do inPlan[id] = nil end
 	local tasks, byQuest = {}, {}
 	local quests, skippedQuests = 0, 0
 	for _, e in ipairs(ns.cdb.quests) do
 		local id = e.id
-		if Q.Status(id) == "done" or Q.Blocked(id) then
+		if Q.Status(id) == "done" or Q.Blocked(id) or superseded[id] then
 			skippedQuests = skippedQuests + 1
 		else
 			local list, qnotes = Q.Tasks(id, here)

@@ -92,6 +92,47 @@ end
 Q.STATUS_TEXT = { done = "completed", ready = "ready to turn in", log = "in your quest log", new = "not started" }
 
 ---------------------------------------------------------------------------
+-- Alternatives (exclusive quests)
+---------------------------------------------------------------------------
+-- The quests only one of which can ever be done together with this one, such as the two
+-- versions of A Taste of Flame (4022 with the molt, 4023 without). From ForeverDB's xto; data
+-- without it falls back to the CMaNGOS exclusive group, when that group is named after a member.
+function Q.Alternatives(id)
+	local r = Q.Get(id)
+	local out, seen = {}, { [id] = true }
+	if not r then return out end
+	local function Add(q)
+		if q and q > 0 and not seen[q] then
+			seen[q] = true
+			out[#out + 1] = q
+		end
+	end
+	for _, q in ipairs(AsList(r.xto)) do Add(q) end
+	local group = type(r.excl) == "number" and r.excl or 0
+	if group > 0 then
+		local g = Q.Get(group)
+		if g and g.excl == group then Add(group) end
+	end
+	return out
+end
+
+function Q.AreAlternatives(a, b)
+	if a == b then return false end
+	for _, q in ipairs(Q.Alternatives(a)) do
+		if q == b then return true end
+	end
+	for _, q in ipairs(Q.Alternatives(b)) do
+		if q == a then return true end
+	end
+	return false
+end
+
+-- "[54] A Taste of Flame (#4022)": tells same-named quests apart
+function Q.LabelWithID(id)
+	return Q.Label(id) .. " (#" .. id .. ")"
+end
+
+---------------------------------------------------------------------------
 -- Limitations
 ---------------------------------------------------------------------------
 local QUEST_TYPE = {
@@ -162,7 +203,25 @@ function Q.Limits(id)
 	local _, _, raceID = UnitRace("player")
 	local faction = UnitFactionGroup("player")
 
-	if Q.IsCompleted(id) and not Q.IsRepeatable(id) and not Q.InLog(id) then Add("You have already completed it", true) end
+	local completed = Q.IsCompleted(id) and not Q.IsRepeatable(id) and not Q.InLog(id)
+	if completed then Add("You have already completed it", true) end
+	if not completed and not Q.InLog(id) then
+		for _, alt in ipairs(Q.Alternatives(id)) do
+			if Q.InLog(alt) then
+				Add("You have " .. Q.LabelWithID(alt) .. " in your quest log instead: only one of them can be done", true)
+				break
+			elseif Q.IsCompleted(alt) and not Q.IsRepeatable(alt) then
+				Add("You did " .. Q.LabelWithID(alt) .. " instead: only one of them can be done", true)
+				break
+			end
+		end
+		for _, q in ipairs(AsList(r.auc)) do
+			if Q.IsCompleted(q) then
+				Add("No longer offered once you have done " .. Q.Label(q), true)
+				break
+			end
+		end
+	end
 	if r.classes and r.classes > 0 and classID and bit.band(r.classes, 2 ^ (classID - 1)) == 0 then
 		local names = MaskNames(r.classes, ClassName)
 		Add("Class quest: only for " .. (names ~= "" and names or "other classes"), true)

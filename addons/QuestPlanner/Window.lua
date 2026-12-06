@@ -204,6 +204,12 @@ local function ShowResults(text)
 		local ok, found = pcall(ForeverDB.Query, text, "quest")
 		if ok and type(found) == "table" then ids = found end
 	end
+	-- same-named results (A Taste of Flame is three quests) show their ids
+	local nameCount = {}
+	for i = 1, math.min(#ids, MAX_RESULTS) do
+		local name = Q.Get(ids[i]) and Q.Name(ids[i])
+		if name then nameCount[name] = (nameCount[name] or 0) + 1 end
+	end
 	local shown = 0
 	for i = 1, math.min(#ids, MAX_RESULTS) do
 		local id = ids[i]
@@ -230,9 +236,12 @@ local function ShowResults(text)
 				results[shown] = b
 			end
 			b.questID = id
+			local alt = not PL.Has(id) and PL.AlternativeInPlan(id)
 			local mark = PL.Has(id) and GRAY_FONT_COLOR:WrapTextInColorCode("  (in route)")
+				or (alt and GRAY_FONT_COLOR:WrapTextInColorCode(("  (route has #%d instead: only one can be done)"):format(alt)))
 				or (Q.Blocked(id) and RED_FONT_COLOR:WrapTextInColorCode("  (not available to you)") or "")
-			b.Text:SetText("+ " .. Q.Label(id) .. mark)
+			local label = (nameCount[Q.Name(id)] or 0) > 1 and Q.LabelWithID(id) or Q.Label(id)
+			b.Text:SetText("+ " .. label .. mark)
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", 6, -6 - (shown - 1) * 18)
 			b:SetPoint("RIGHT", -6, 0)
