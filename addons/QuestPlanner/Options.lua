@@ -19,6 +19,8 @@ local SPEEDS = {
 	{ 14, "100% mount (14 yards/s)" },
 }
 
+local MAP_STEPS = { 0, 3, 5, 10, 20 }
+
 local function Rebuild()
 	ns.Travel.Reset()
 	if ns.Enabled() and ns.Plan.HasQuests() then ns.SafeCall("route", ns.Plan.Build) end
@@ -102,6 +104,20 @@ local function BuildPanel()
 	Check("trackerAttach", "Attach it below the quest tracker", "The route tracker sits right under Blizzard's quest tracker and moves down as that grows, so they never overlap. Also in the route tracker's right-click menu.",
 		function() ns.Tracker.SetAttached(ns.db.trackerAttach) end, 40)
 	Check("showMapRoute", "Route on the world map", "The line from you through the steps, bending through flight points and docks, with numbered steps.", Redraw)
+	local mapSteps = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+	mapSteps:SetPoint("TOPLEFT", 46, y - 2)
+	mapSteps:SetWidth(240)
+	mapSteps:SetupMenu(function(_, root)
+		root:CreateTitle("Steps on the world map")
+		for _, n in ipairs(MAP_STEPS) do
+			root:CreateRadio(n == 0 and "All steps" or ("Next " .. n .. " steps"), function() return (ns.db.mapSteps or 0) == n end,
+				function()
+					ns.db.mapSteps = n
+					Redraw()
+				end)
+		end
+	end)
+	y = y - 38
 	Check("showMapAreas", "Current step's area on the world map", "Where the mobs or items of the current step spawn, in gold.", Redraw)
 	Check("minimapStep", "Next step on the minimap", "Its numbered marker, held on the minimap's edge while it's farther away.", Redraw)
 	Check("minimapDots", "Current step's spawns on the minimap", "Gold dots where its mobs or items are.", Redraw)

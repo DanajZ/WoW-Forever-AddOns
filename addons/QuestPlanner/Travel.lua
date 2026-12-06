@@ -166,8 +166,68 @@ local function TaxiMaps()
 	return maps
 end
 
+-- Which flight points you know. GetTaxiNodesForMap's isUndiscovered is false for every node on
+-- Forever, even the other faction's, so it can't tell. A flight master's map can: each node there
+-- is Current (you're at it), Reachable (you know it) or Unreachable. T.LearnTaxi reads that while
+-- the map is open and keeps it per character, per map; maps without a record have no flights.
+local STATE_CURRENT, STATE_REACHABLE = 0, 1
+if Enum and Enum.FlightPathState then
+	STATE_CURRENT = Enum.FlightPathState.Current or STATE_CURRENT
+	STATE_REACHABLE = Enum.FlightPathState.Reachable or STATE_REACHABLE
+end
+
+-- At an open flight master: records the flight points you know on the maps it shows.
+-- Returns true when that changed what's known.
+function T.LearnTaxi()
+	if not (C_TaxiMap and C_TaxiMap.GetAllTaxiNodes) then
+		ns.Log("C_TaxiMap.GetAllTaxiNodes missing: can't learn flight points")
+		return false
+	end
+	ns.cdb.taxi = type(ns.cdb.taxi) == "table" and ns.cdb.taxi or {}
+	local changed = false
+	for _, map in ipairs(TaxiMaps()) do
+		local ok, nodes = pcall(C_TaxiMap.GetAllTaxiNodes, map)
+		-- only the map the flight master stands on: it lists you at one of its nodes
+		local here = false
+		for _, n in ipairs(ok and type(nodes) == "table" and nodes or {}) do
+			if n.state == STATE_CURRENT then here = true break end
+		end
+		if here then
+			local known, count = {}, 0
+			for _, n in ipairs(nodes) do
+				if n.nodeID and (n.state == STATE_CURRENT or n.state == STATE_REACHABLE) then
+					known[n.nodeID] = true
+					count = count + 1
+				end
+			end
+			local old = ns.cdb.taxi[map]
+			local same = type(old) == "table"
+			if same then
+				local oldCount = 0
+				for id in pairs(old) do
+					oldCount = oldCount + 1
+					if not known[id] then same = false end
+				end
+				same = same and oldCount == count
+			end
+			if not same then
+				ns.cdb.taxi[map] = known
+				changed = true
+				ns.Log(("flight points: %d known on map %d"):format(count, map))
+			end
+		end
+	end
+	return changed
+end
+
+local function KnownTaxi(map, nodeID)
+	local rec = type(ns.cdb.taxi) == "table" and ns.cdb.taxi[map]
+	return rec and rec[nodeID] or false
+end
+
+local hintShown
 local function AddTaxiHubs(list)
-	taxiCounts = { known = 0, total = 0, maps = 0, dead = 0 }
+	taxiCounts = { known = 0, total = 0, maps = 0, dead = 0, unlearned = 0 }
 	if not (C_TaxiMap and C_TaxiMap.GetTaxiNodesForMap) then
 		ns.Log("C_TaxiMap.GetTaxiNodesForMap missing: no flight paths")
 		return
@@ -178,6 +238,9 @@ local function AddTaxiHubs(list)
 		local ok, nodes = pcall(C_TaxiMap.GetTaxiNodesForMap, map)
 		if ok and type(nodes) == "table" and #nodes > 0 then
 			taxiCounts.maps = taxiCounts.maps + 1
+			if not (ns.db.allFlightPaths or (type(ns.cdb.taxi) == "table" and ns.cdb.taxi[map])) then
+				taxiCounts.unlearned = taxiCounts.unlearned + 1
+			end
 			for _, n in ipairs(nodes) do
 				local faction = FACTION_OF[n.faction]
 				if IsDeadNode(n.name) then
@@ -185,7 +248,7 @@ local function AddTaxiHubs(list)
 				elseif n.nodeID and not seen[n.nodeID] and n.position and (not faction or faction == mine) then
 					seen[n.nodeID] = true
 					taxiCounts.total = taxiCounts.total + 1
-					if ns.db.allFlightPaths or not n.isUndiscovered then
+					if ns.db.allFlightPaths or KnownTaxi(map, n.nodeID) then
 						local px, py = n.position.x, n.position.y
 						local base = px and T.World(map, px * 100, py * 100)
 						if base then
@@ -198,6 +261,10 @@ local function AddTaxiHubs(list)
 				end
 			end
 		end
+	end
+	if taxiCounts.unlearned > 0 and not hintShown then
+		hintShown = true
+		ns.Print("talk to a flight master once on each continent so the route knows which flight paths you have. Until then it plans without flights there.")
 	end
 end
 
@@ -455,9 +522,9 @@ function T.Describe(full)
 	local out = {}
 	local docks = 0
 	for _, h in ipairs(hubs) do if h.kind == "dock" then docks = docks + 1 end end
-	out[#out + 1] = ("travel: ground %.1f yd/s, flights %s (%d of %d flight points known, %d retired skipped, from %d maps%s), transports %s (%d docks), %d zone crossings"):format(
+	out[#out + 1] = ("travel: ground %.1f yd/s, flights %s (%d of %d flight points known, %d retired skipped, from %d maps, %d not learned yet%s), transports %s (%d docks), %d zone crossings"):format(
 		speed, tostring(ns.db.useFlights), taxiCounts.known, taxiCounts.total, taxiCounts.dead or 0, taxiCounts.maps,
-		ns.db.allFlightPaths and ", all assumed known" or "", tostring(ns.db.useTransports), docks, crossCount)
+		taxiCounts.unlearned or 0, ns.db.allFlightPaths and ", all assumed known" or "", tostring(ns.db.useTransports), docks, crossCount)
 	if full then
 		for i, h in ipairs(hubs) do
 			out[#out + 1] = ("%d. %s %s  c%s %.0f,%.0f  in %s%s"):format(i, h.kind, h.name, tostring(h.w.c), h.w.x, h.w.y,

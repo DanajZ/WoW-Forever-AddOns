@@ -29,6 +29,7 @@ local DEFAULTS = {
 	trackerLocked = false,   -- the tracker can't be dragged
 	trackerAttach = false,   -- the tracker sits right below Blizzard's quest tracker and follows it
 	showMapRoute = true,    -- the route line and numbered steps on the world map
+	mapSteps = 0,           -- steps the world map shows from the current one; 0: all of them
 	showMapAreas = true,    -- the current step's area on the world map
 	minimapStep = true,     -- the next step on the minimap
 	minimapDots = true,     -- the current step's spawns on the minimap
@@ -41,6 +42,7 @@ local CHAR_DEFAULTS = {
 	version = 1,
 	quests = {},    -- { { id, auto = added as a prerequisite, forQuest = the quest that needed it } }, in the order added
 	skipped = {},   -- [taskKey] = true: steps marked done by hand
+	taxi = {},      -- [uiMap] = { [nodeID] = true }: the flight points you know, read at flight masters (Travel.lua)
 	-- route = { at, tasks = { task... }, unrouted = { task... }, cost, stats }: see Plan.lua
 }
 
