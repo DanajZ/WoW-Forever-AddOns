@@ -144,16 +144,28 @@ local function AttachPosition(bt)
 	return left, bottom
 end
 
+-- When Blizzard's tracker is full it reaches down to the bottom of the screen, leaving no room
+-- below it: then the route tracker sits to its left instead, top-aligned with its header.
+local ATTACH_MARGIN = 10  -- kept free above the bottom edge of the screen
+local sideBySide = false
+local function SidePosition(bt)
+	local left = (bt.Header and bt.Header:GetLeft()) or bt:GetLeft()
+	local top = (bt.Header and bt.Header:GetTop()) or bt:GetTop()
+	return left and (left - WIDTH - ATTACH_GAP), top
+end
+
+-- Returns, while attached, the height the route tracker may use below where it's placed.
 local function Place()
 	local bt = ns.db.trackerAttach and rawget(_G, "ObjectiveTrackerFrame")
 	if bt then
 		frame:SetScale(bt:GetEffectiveScale() / UIParent:GetEffectiveScale())
-		local left, bottom = AttachPosition(bt)
-		if left and bottom then
+		local left, top
+		if sideBySide then left, top = SidePosition(bt) else left, top = AttachPosition(bt) end
+		if left and top then
 			-- in the tracker's units, which are ours now that the scales match
 			frame:ClearAllPoints()
-			frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, bottom)
-			return
+			frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+			return top - ATTACH_MARGIN
 		end
 	end
 	frame:SetScale(1)
@@ -335,6 +347,33 @@ local function FillBlock(b, step, isCurrent)
 	return h
 end
 
+-- Lays out the steps from the current one: as many as trackerSteps asks for and, when room is
+-- given, as fit in it (header and footer included). Returns the body's y and the steps shown.
+local function LayoutSteps(s, room)
+	local left = 0
+	for i = s.current, #s.steps do
+		if not s.steps[i].done then left = left + 1 end
+	end
+	body.Footer:SetText(("%d steps, %d quests, about %s left"):format(left, s.questsLeft, T.TimeText(s.timeLeft)))
+	local footerH = body.Footer:GetStringHeight()
+	local used, y = 0, 0
+	local last = math.min(#s.steps, s.current + (ns.db.trackerSteps or 5) - 1)
+	for i = s.current, last do
+		local b = AcquireBlock(used + 1)
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", 4, y)
+		local h = FillBlock(b, s.steps[i], i == s.current)
+		if room and HEADER_H + 4 - (y - h) + footerH > room then break end
+		used = used + 1
+		b:Show()
+		y = y - h - BLOCK_GAP
+	end
+	for i = used + 1, #blocks do blocks[i]:Hide() end
+	body.Footer:ClearAllPoints()
+	body.Footer:SetPoint("TOPLEFT", INDENT, y)
+	return y - footerH, used
+end
+
 function TR.Refresh()
 	if not frame then return end
 	local s = ns.Enabled() and ns.db.showTracker and PL.State()
@@ -343,44 +382,45 @@ function TR.Refresh()
 		return
 	end
 	frame:Show()
-	if ns.db.trackerAttach then Place() end
+	local room
+	if ns.db.trackerAttach then
+		sideBySide = false
+		room = Place()
+	end
 	local collapsed = ns.db.trackerCollapsed
 	header.Min:SetNormalAtlas(collapsed and "ui-questtrackerbutton-expand-all" or "ui-questtrackerbutton-collapse-all")
 	header.Min:SetPushedAtlas(collapsed and "ui-questtrackerbutton-expand-all-pressed" or "ui-questtrackerbutton-collapse-all-pressed")
-	local used = 0
 	local y = 0
 	if not collapsed then
 		if not s.current then
+			for i = 1, #blocks do blocks[i]:Hide() end
 			body.Footer:ClearAllPoints()
 			body.Footer:SetPoint("TOPLEFT", INDENT, 0)
 			body.Footer:SetText("Every step is done. Add more quests: /qp")
 			y = -body.Footer:GetStringHeight()
+			if room and HEADER_H + 4 - y > room then
+				sideBySide = true
+				Place()
+			end
 		else
-			local last = math.min(#s.steps, s.current + (ns.db.trackerSteps or 5) - 1)
-			for i = s.current, last do
-				local step = s.steps[i]
-				used = used + 1
-				local b = AcquireBlock(used)
-				b:ClearAllPoints()
-				b:SetPoint("TOPLEFT", 4, y)
-				local h = FillBlock(b, step, i == s.current)
-				b:Show()
-				y = y - h - BLOCK_GAP
+			local shown
+			y, shown = LayoutSteps(s, room)
+			if room and shown == 0 then
+				-- not even the current step fits below Blizzard's tracker: go beside it
+				sideBySide = true
+				room = Place()
+				y = LayoutSteps(s, room)
 			end
-			local left = 0
-			for i = s.current, #s.steps do
-				if not s.steps[i].done then left = left + 1 end
-			end
-			body.Footer:ClearAllPoints()
-			body.Footer:SetPoint("TOPLEFT", INDENT, y)
-			body.Footer:SetText(("%d steps, %d quests, about %s left"):format(left, s.questsLeft, T.TimeText(s.timeLeft)))
-			y = y - body.Footer:GetStringHeight()
 		end
 		body.Footer:Show()
 	else
+		for i = 1, #blocks do blocks[i]:Hide() end
 		body.Footer:Hide()
+		if room and HEADER_H > room then
+			sideBySide = true
+			Place()
+		end
 	end
-	for i = used + 1, #blocks do blocks[i]:Hide() end
 	body:SetHeight(math.max(1, -y))
 	body:SetShown(not collapsed)
 	frame:SetHeight(HEADER_H + (collapsed and 0 or (4 - y)))
@@ -407,7 +447,7 @@ function TR.Init()
 			pending = true
 			C_Timer.After(0, function()
 				pending = false
-				ns.SafeCall("tracker", Place)
+				ns.SafeCall("tracker", TR.Refresh)
 			end)
 		end
 		bt:HookScript("OnShow", Follow)

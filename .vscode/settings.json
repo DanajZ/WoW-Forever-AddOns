@@ -221,7 +221,9 @@
         "ContainerFrameContainer",
         "BankPanel",
         "BankFrame",
-        "OBJECTIVE_TRACKER_COLOR"
+        "OBJECTIVE_TRACKER_COLOR",
+        "DirtiableMixin",
+        "GenerateClosure"
     ],
     "Lua.type.weakUnionCheck": true
 }
