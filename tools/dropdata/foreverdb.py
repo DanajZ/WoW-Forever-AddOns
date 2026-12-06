@@ -585,9 +585,15 @@ def _Objects(ctx, writer, classicSpawns):
 #   cast {spell...}, rrep {faction, value} reputation objective,
 #   rew {item, count...}, ch {item, count...} choice, money, mml money at max level, rep {faction, value...},
 #   spell taught/cast, prev, next, nic next in chain, excl exclusive group, bc breadcrumb for, pg/ps prerequisites,
-#   child {quest...}, skill {skill, value}, mrep {faction, value} minimum reputation
+#   child {quest...}, skill {skill, value}, mrep {faction, value} minimum reputation,
+#   xto {quest...} exclusive to: only one of these and this quest can be done (QuestieDB exclusiveTo and the
+#   other members of the CMaNGOS ExclusiveGroup), auc {quest...} no longer offered once one of these is done
 def _Quests(ctx, writer):
 	ids = sorted(set(ctx.cQuests) | {i for i, q in ctx.qQuest.items() if q.get("name")})
+	exclGroups = {}  # positive ExclusiveGroup -> member quests (negative groups mean "all of them", not exclusive)
+	for quest, c in ctx.cQuests.items():
+		if (c.get("ExclusiveGroup") or 0) > 0:
+			exclGroups.setdefault(c["ExclusiveGroup"], set()).add(quest)
 	entries = []
 	for quest in ids:
 		c, q = ctx.cQuests.get(quest, {}), ctx.qQuest.get(quest, {})
@@ -628,6 +634,11 @@ def _Quests(ctx, writer):
 		lines = [c.get(f"ObjectiveText{i}") for i in range(1, 5) if c.get(f"ObjectiveText{i}")]
 		zone = q.get("zoneOrSort") if q.get("zoneOrSort") is not None else c.get("ZoneOrSort", 0)
 		sflags = q.get("specialFlags", c.get("SpecialFlags", 0)) or 0
+		exclusive = {x for x in (q.get("exclusiveTo") or ()) if isinstance(x, int) and x > 0}
+		exclusive |= exclGroups.get(c.get("ExclusiveGroup") or 0, set())
+		exclusive.discard(quest)
+		auc = q.get("availableUntilCompleted")
+		auc = [auc] if isinstance(auc, int) else [x for x in (auc or ()) if isinstance(x, int)]
 		record = _Clean({
 			"n": title, "lvl": q.get("questLevel", c.get("QuestLevel")), "rl": q.get("requiredLevel", c.get("MinLevel")),
 			"maxl": q.get("requiredMaxLevel") or (c.get("MaxLevel") if c.get("MaxLevel", 255) < 255 else None),
@@ -646,6 +657,7 @@ def _Quests(ctx, writer):
 			"nic": q.get("nextQuestInChain") or c.get("NextQuestInChain"), "excl": c.get("ExclusiveGroup"),
 			"bc": q.get("breadcrumbForQuestId") or c.get("BreadcrumbForQuestId"),
 			"pg": q.get("preQuestGroup"), "ps": q.get("preQuestSingle"), "child": q.get("childQuests"),
+			"xto": sorted(exclusive) or None, "auc": [x for x in auc if x > 0] or None,
 			"skill": q.get("requiredSkill") or ([c["RequiredSkill"], c.get("RequiredSkillValue", 0)] if c.get("RequiredSkill") else None),
 			"mrep": q.get("requiredMinRep") or ([c["RequiredMinRepFaction"], c.get("RequiredMinRepValue", 0)] if c.get("RequiredMinRepFaction") else None),
 		})

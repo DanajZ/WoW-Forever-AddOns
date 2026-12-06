@@ -1,5 +1,6 @@
 # ForeverDB changelog
 
+- Data: quests carry `xto`, the quests only one of which can be done together with them (QuestieDB's exclusiveTo plus the other members of the CMaNGOS exclusive group, such as A Taste of Flame 4022 and 4023), and `auc`, the quests after which a quest is no longer offered (4023 once Trinkets... is done). QuestPlanner uses them; quest pages don't show them yet.
 - Data: items CMaNGOS has no drop data for (mostly quest items that drop only on the quest) now carry QuestieDB's droppers as `qsrc` (who drops or holds it, chance unknown), 3,065 items. QuestPlanner uses them to place quest objectives; item pages don't show them yet.
 - Fix (data): 398 quests that start from an item (The Essence of Eranikus, ...) listed a bogus quest giver "3" (QuestieDB stores their sparse giver list as `{"3": [item]}`, which the exporter read as an NPC id), and some lost their starting item. Their records now have the item only.
 
