@@ -6,6 +6,7 @@
   python tools/dropdata/dropdata.py status        what's in the database and when it was pulled
   python tools/dropdata/dropdata.py classic|gamefiles|questie|everloot|build   run one step on its own
   python tools/dropdata/dropdata.py verify        decode ForeverDB records back and compare them to the database
+  python tools/dropdata/dropdata.py missing       quests no source gives a starter, to triage into overrides.py
 
 See tools/dropdata/README.md.
 """
@@ -199,7 +200,7 @@ def Status(conn):
 
 def Main(argv=None):
 	parser = argparse.ArgumentParser(description="Drop data pipeline (CMaNGOS + Everloot -> SQLite -> addon Lua).")
-	parser.add_argument("command", choices=["update", "watch", "status", "classic", "gamefiles", "questie", "everloot", "build", "verify"])
+	parser.add_argument("command", choices=["update", "watch", "status", "classic", "gamefiles", "questie", "everloot", "build", "verify", "missing"])
 	parser.add_argument("--db", default=DEFAULT_DB, help="SQLite file (default: tools/dropdata/drops.sqlite)")
 	parser.add_argument("--cache", default=DEFAULT_CACHE, help="download cache folder")
 	parser.add_argument("--out", default=DEFAULT_OUT, help="Lua file to write")
@@ -237,6 +238,8 @@ def Main(argv=None):
 			built = Build(conn, args)
 			if args.deploy:
 				Deploy(built)
+		elif args.command == "missing":
+			foreverdb.Missing(conn)
 		elif args.command == "verify":
 			return 0 if foreverdb.Verify(conn, FOREVERDB_DATA) else 1
 	except KeyboardInterrupt:

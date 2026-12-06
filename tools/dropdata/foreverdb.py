@@ -36,6 +36,7 @@ from collections import Counter, defaultdict
 import db
 import everloot
 import metastore
+import overrides
 import world
 
 SCHEMA = 2
@@ -219,6 +220,8 @@ class Context:
 				self.instanceArea[mapID] = area
 		self.areaUiMap = {a.get("AreaID"): a.get("UiMapID") for a in self.assign if a.get("AreaID")}
 		self.instanceAreas = set(self.instanceArea.values())
+		# hand-made fixes for what no source has (overrides.py); after the relations they fill in
+		self.overridesApplied, self.overridesSuperseded = overrides.Apply(self)
 
 	def _Relate(self, kind, source, quest, role):
 		self.relations[(kind, source)][role].add(quest)
@@ -607,7 +610,8 @@ def _Objects(ctx, writer, classicSpawns):
 #   spell taught/cast, prev, next, nic next in chain, excl exclusive group, bc breadcrumb for, pg/ps prerequisites,
 #   child {quest...}, skill {skill, value}, mrep {faction, value} minimum reputation,
 #   xto {quest...} exclusive to: only one of these and this quest can be done (QuestieDB exclusiveTo and the
-#   other members of the CMaNGOS ExclusiveGroup), auc {quest...} no longer offered once one of these is done
+#   other members of the CMaNGOS ExclusiveGroup), auc {quest...} no longer offered once one of these is done,
+#   inside area: started and ended inside this instance (overrides.py)
 def _Quests(ctx, writer):
 	ids = sorted(set(ctx.cQuests) | {i for i, q in ctx.qQuest.items() if q.get("name")})
 	exclGroups = {}  # positive ExclusiveGroup -> member quests (negative groups mean "all of them", not exclusive)
@@ -677,7 +681,7 @@ def _Quests(ctx, writer):
 			"nic": q.get("nextQuestInChain") or c.get("NextQuestInChain"), "excl": c.get("ExclusiveGroup"),
 			"bc": q.get("breadcrumbForQuestId") or c.get("BreadcrumbForQuestId"),
 			"pg": q.get("preQuestGroup"), "ps": q.get("preQuestSingle"), "child": q.get("childQuests"),
-			"xto": sorted(exclusive) or None, "auc": [x for x in auc if x > 0] or None,
+			"xto": sorted(exclusive) or None, "auc": [x for x in auc if x > 0] or None, "inside": overrides.Inside(quest),
 			"skill": q.get("requiredSkill") or ([c["RequiredSkill"], c.get("RequiredSkillValue", 0)] if c.get("RequiredSkill") else None),
 			"mrep": q.get("requiredMinRep") or ([c["RequiredMinRepFaction"], c.get("RequiredMinRepValue", 0)] if c.get("RequiredMinRepFaction") else None),
 		})
@@ -858,9 +862,35 @@ def Build(conn, outDir, ratesPath, ratesOnly=False, mapNpcsPath=None, libraryBoo
 	rates = _Rates(ctx, ratesPath)
 	print(f"foreverdb: {path} ({size / 1024 / 1024:.1f} MB, {len(writer.lines):,} lines, {writer.records:,} records): "
 		+ ", ".join(f"{v:,} {k}" for k, v in counts.items()) + f"; {rates} Everloot sources ({time.time() - started:.0f}s)")
+	if ctx.overridesApplied or ctx.overridesSuperseded:
+		print(f"foreverdb: overrides applied: {', '.join(ctx.overridesApplied) or 'none'}")
+	for what in ctx.overridesSuperseded:
+		print(f"foreverdb: override {what} is no longer needed (a source has it now): remove it from overrides.py")
 	if size > SIZE_WARNING:
 		print(f"foreverdb: WARNING: {size / 1024 / 1024:.0f} MB is close to GitHub's 50 MB per-file warning")
 	return size
+
+
+def Missing(conn):
+	"""Prints the quests no source (or override) gives a starter, for triage into overrides.py.
+	Leaves out quests Blizzard marked as never implemented or deprecated."""
+	ctx = Context(conn)
+	junk = ("<nyi>", "<txt>", "<unused>", "deprecated", "zzold", "[dnt]", "<test>", "reuse me", "reuseme")
+	rows = []
+	for quest in sorted(set(ctx.cQuests) | set(ctx.qQuest)):
+		c, q = ctx.cQuests.get(quest, {}), ctx.qQuest.get(quest, {})
+		title = q.get("name") or c.get("Title") or ""
+		if not title or any(j in title.lower() for j in junk) or ctx.questRel.get(quest, {}).get("start"):
+			continue
+		zone = q.get("zoneOrSort") if q.get("zoneOrSort") is not None else c.get("ZoneOrSort", 0)
+		zoneName = (ctx.areas.get(zone) or {}).get("AreaName_lang") or (f"sort {zone}" if zone and zone < 0 else str(zone))
+		ender = ", ".join(f"{k}{i}" for k, i in sorted(ctx.questRel.get(quest, {}).get("end", ()))) or "-"
+		rows.append((quest, q.get("questLevel", c.get("QuestLevel")) or 0, title, zoneName, ender))
+	for quest, lvl, title, zoneName, ender in rows:
+		print(f"{quest:>7}  [{lvl:>2}] {title}  ({zoneName}; ends at {ender})")
+	print(f"missing: {len(rows)} quests without a starter (never-implemented and deprecated ones left out). "
+		"Fix one in tools/dropdata/overrides.py.")
+	return len(rows)
 
 
 def Verify(conn, outDir):

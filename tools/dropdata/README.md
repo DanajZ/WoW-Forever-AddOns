@@ -33,11 +33,21 @@ python tools\dropdata\dropdata.py status     # counts, data dates, last runs
 python tools\dropdata\dropdata.py build --scope all   # export every item, not just reagents
 python tools\dropdata\dropdata.py build --target foreverdb   # only ForeverDB's files
 python tools\dropdata\dropdata.py verify    # decode ForeverDB records back and check them
+python tools\dropdata\dropdata.py missing   # quests no source gives a starter, for triage
 ```
 
 `verify` also reports how QuestPlanner can place every quest objective: at a camp, inside an instance, at a
 vendor, through the quest that rewards the item, or only as a fallback (the quest's dungeon run, a "location
 unknown" step at the quest giver, or a note). The fallback lines are the data gaps worth closing.
+
+### Overrides (rare)
+
+`overrides.py` holds hand-made fixes for quests no source covers, such as Ever After, whose quest giver stands
+on a hidden ledge inside Blackrock Depths and is in no database. Each entry says where its facts come from.
+A starter or ender from it is used only while every source lacks one. When QuestieDB or CMaNGOS gains the
+data, the build prints that the entry is no longer needed, and the source's data wins. `inside` marks a
+quest set inside an instance, so QuestPlanner routes its pickup and turn-in as part of that dungeon's run.
+Find candidates with `missing`. Keep the file short: a fix that keeps coming back belongs in the pipeline.
 
 ForeverDB's TOC is rebuilt only when CMaNGOS, the game files or QuestieDB changed (or with `--force`); an
 Everloot-only change rewrites just `Rates.lua`. Output is deterministic, so an unchanged rebuild leaves git clean.
@@ -67,5 +77,6 @@ ForeverUI). A failed deploy is printed and `watch` keeps running. A new `Forever
 - `metastore.py`, `cbor.py`: TOC metadata store writer/reader, CBOR codec
 - `world.py`: Forever game tables for ForeverDB (items, spells, zones, factions)
 - `questie.py`: QuestieDB Forever decoder
+- `overrides.py`: hand-made fixes for quests no source covers
 - `db.py`: schema and run log
 - `net.py`: HTTP with retries, Retry-After and 304 handling

@@ -1,5 +1,6 @@
 # ForeverDB changelog
 
+- Data: quests can be fixed by hand where no source has the data (`tools/dropdata/overrides.py`). The first is Ever After (82062): started by the Rugged Traveler, set inside Blackrock Depths (new quest field `inside`).
 - Fix (data): NPCs and objects that QuestieDB files under its own zone ids (10000+ for dungeon wings and Blackrock Mountain, which the client has no map for) are now placed by their CMaNGOS position instead. Overmaster Pyron (Disharmony of Flame) now has a spot in Searing Gorge, and Scarshield Quartermaster and Bodley have spots in Burning Steppes. Before, QuestPlanner showed "location unknown" for them. 98 more records now list a real zone (Dire Maul instead of 10022).
 - Data: quests carry `xto`, the quests only one of which can be done together with them (QuestieDB's exclusiveTo plus the other members of the CMaNGOS exclusive group, such as A Taste of Flame 4022 and 4023), and `auc`, the quests after which a quest is no longer offered (4023 once Trinkets... is done). QuestPlanner uses them; quest pages don't show them yet.
 - Data: items CMaNGOS has no drop data for (mostly quest items that drop only on the quest) now carry QuestieDB's droppers as `qsrc` (who drops or holds it, chance unknown), 3,065 items. QuestPlanner uses them to place quest objectives; item pages don't show them yet.

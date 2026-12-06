@@ -169,7 +169,8 @@ end
 -- Which flight points you know. GetTaxiNodesForMap's isUndiscovered is false for every node on
 -- Forever, even the other faction's, so it can't tell. A flight master's map can: each node there
 -- is Current (you're at it), Reachable (you know it) or Unreachable. T.LearnTaxi reads that while
--- the map is open and keeps it per character, per map; maps without a record have no flights.
+-- the map is open and keeps it per character, per map; maps without a record have no flights
+-- (/qp debug counts them as not learned yet).
 local STATE_CURRENT, STATE_REACHABLE = 0, 1
 if Enum and Enum.FlightPathState then
 	STATE_CURRENT = Enum.FlightPathState.Current or STATE_CURRENT
@@ -225,7 +226,6 @@ local function KnownTaxi(map, nodeID)
 	return rec and rec[nodeID] or false
 end
 
-local hintShown
 local function AddTaxiHubs(list)
 	taxiCounts = { known = 0, total = 0, maps = 0, dead = 0, unlearned = 0 }
 	if not (C_TaxiMap and C_TaxiMap.GetTaxiNodesForMap) then
@@ -261,10 +261,6 @@ local function AddTaxiHubs(list)
 				end
 			end
 		end
-	end
-	if taxiCounts.unlearned > 0 and not hintShown then
-		hintShown = true
-		ns.Print("talk to a flight master once on each continent so the route knows which flight paths you have. Until then it plans without flights there.")
 	end
 end
 
