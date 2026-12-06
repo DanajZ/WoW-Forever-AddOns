@@ -341,6 +341,7 @@ def _Index(entries, spec, extra=None):
 #   stack, max, desc, cls class mask, race race mask, skill {skill, rank}, pvp rank, stats {statType...},
 #   set {id, name, items...}, sq quest it starts, teach spell it teaches, slots bag slots,
 #   src drop triples (from mobs, objects, containers, fishing areas, disenchanting),
+#   qsrc {kind, id...} QuestieDB's droppers when src is empty (kind codes as in src; chance unknown),
 #   ven {npc, max...}, rew {quest...} rewarded by, need {quest...} needed for,
 #   qgive {quest...} quests that hand the item out to use (SrcItemId), cr {spell, count...} made by,
 #   use {spell, count...} reagent in, cont {item, chance...} it contains, de {item, chance...} it disenchants into
@@ -400,6 +401,13 @@ def _Items(ctx, writer):
 		stats = [s for s in stats if isinstance(s, int) and s > 0]
 		src = ctx.dropsByItem.get(item, [])
 		drops = _Flat((KIND_CODE[k], s, _Chance(ch, qu)) for k, s, ch, qu in src)
+		# QuestieDB's sources, only for items CMaNGOS has no drop data for (most are quest items that
+		# drop only on the quest): who drops or holds it, chance unknown, so not part of "src"
+		qsrc = []
+		if not src:
+			for field, kind in (("npcDrops", "kill"), ("objectDrops", "object"), ("itemDrops", "item")):
+				for s in sorted({s for s in (q.get(field) or ()) if isinstance(s, int) and s > 0}):
+					qsrc += [KIND_CODE[kind], s]
 		vendors = sorted(ctx.vendorsByItem.get(item, {}).items())
 		setID = sp.get("ItemSet")
 		setRow = ctx.itemSets.get(setID) if setID else None
@@ -419,7 +427,7 @@ def _Items(ctx, writer):
 			"set": ([setID, setRow.get("Name_lang", "")] + [setRow[f"ItemID_{i}"] for i in range(17) if setRow.get(f"ItemID_{i}")])
 				if setRow else None,
 			"sq": sp.get("StartQuestID") or q.get("startQuest"), "teach": q.get("teachesSpell"),
-			"src": drops, "ven": _Flat(vendors), "rew": sorted(rewards.get(item, ())), "need": sorted(needs.get(item, ())),
+			"src": drops, "qsrc": qsrc, "ven": _Flat(vendors), "rew": sorted(rewards.get(item, ())), "need": sorted(needs.get(item, ())),
 			"qgive": sorted(given.get(item, ())), "cr": _Flat(ctx.recipeOut.get(item, ())), "use": _Flat(sorted(ctx.recipeUse.get(item, ()))),
 			"cont": _Flat((i, _Chance(ch, qu)) for i, ch, qu in ctx.dropsBySource.get(("item", item), ())),
 			"de": _Flat((i, _Chance(ch, qu)) for i, ch, qu in ctx.dropsBySource.get(("disenchant", item), ())),
@@ -853,4 +861,85 @@ def Verify(conn, outDir):
 			f"{'ok' if same else 'BROKEN'} ({len(stored[f'Index-{kind}']) / 1024:.0f} KB encoded)")
 		ok &= same
 	print(f"verify: longest TOC line {longest} chars")
+	_ObjectiveReport(stored)
 	return ok
+
+
+def _ObjectiveReport(stored):
+	"""How QuestPlanner can place each quest objective (a report; it never fails verify).
+	Mirrors Quests.lua: a kill/use target by its spawns, an item by what drops or holds it (src, then
+	QuestieDB's qsrc, one container level), else a vendor, else the quest that rewards it; anything
+	left goes into the quest's dungeon run when its zone is an instance, else a step at the quest giver.
+	The last two are the gaps worth closing in the data."""
+	cache = {}
+
+	def Get(letter, i):
+		key = f"{letter}-{i}"
+		if key not in cache:
+			cache[key] = metastore.Decode(stored[key]) if key in stored else None
+		return cache[key]
+
+	def Instance(area):
+		zone = Get("Z", area) or {}
+		return bool(zone.get("map")) and bool(zone.get("itype"))
+
+	def Spawned(letter, i):
+		"""'camp' (world spawns), 'instance' (only inside one), or None"""
+		sp = (Get(letter, i) or {}).get("sp") or {}
+		if any(isinstance(v, list) and v for v in sp.values()):
+			return "camp"
+		if any(v and Instance(a) for a, v in sp.items()):
+			return "instance"
+		return None
+
+	def ItemPlace(item, depth=0):
+		r = Get("I", item) or {}
+		found = None
+		src, qsrc = r.get("src") or [], r.get("qsrc") or []
+		pairs = [(src[i], src[i + 1]) for i in range(0, len(src) - 2, 3)] + [(qsrc[i], qsrc[i + 1]) for i in range(0, len(qsrc) - 1, 2)]
+		for code, i in pairs:
+			where = None
+			if code in (1, 2, 3):
+				where = Spawned("N", i)
+			elif code == 4:
+				where = Spawned("O", i)
+			elif code == 5 and depth == 0:
+				where = ItemPlace(i, 1)
+			if where == "camp":
+				return "camp"
+			found = found or where
+		if found:
+			return found
+		if r.get("ven"):
+			return "vendor"
+		if r.get("rew") and depth == 0:
+			return "another quest"
+		return None
+
+	outcome, examples = Counter(), defaultdict(list)
+	quests = sorted(int(k[2:]) for k in stored if k.startswith("Q-"))
+	for qid in quests:
+		q = Get("Q", qid)
+		zone = q.get("zone")
+		fallback = "dungeon run (quest zone)" if isinstance(zone, int) and zone > 0 and Instance(zone) else 			("step at the quest giver" if q.get("sn") or q.get("so") or q.get("en") or q.get("eo") else "note only")
+		kill, items = q.get("kill") or [], q.get("item") or []
+		provided = set((q.get("srcitem") or [])[::2])
+		found = []
+		for i in range(0, len(kill) - 1, 2):
+			found.append((Spawned("O" if kill[i] < 0 else "N", abs(kill[i])), f"target {kill[i]}"))
+		for i in range(0, len(items) - 1, 2):
+			if items[i] not in provided:
+				found.append((ItemPlace(items[i]), (Get("I", items[i]) or {}).get("n", items[i])))
+		for spell in q.get("cast") or []:
+			found.append((None, f"cast {spell}"))
+		if not kill and not items and q.get("ot") and not q.get("cast"):
+			found.append((None, "text only"))
+		for where, what in found:
+			kind = where or fallback
+			outcome[kind] += 1
+			if len(examples[kind]) < 3:
+				examples[kind].append(f"{qid} {q.get('n')} ({what})")
+	total = sum(outcome.values())
+	print(f"verify: quest objectives, as QuestPlanner can place them ({total:,} in {len(quests):,} quests):")
+	for kind, n in outcome.most_common():
+		print(f"verify:   {n:6,} {kind:26} e.g. {'; '.join(examples[kind])}")

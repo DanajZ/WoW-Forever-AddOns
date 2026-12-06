@@ -1,5 +1,6 @@
 # ForeverDB changelog
 
+- Data: items CMaNGOS has no drop data for (mostly quest items that drop only on the quest) now carry QuestieDB's droppers as `qsrc` (who drops or holds it, chance unknown), 3,065 items. QuestPlanner uses them to place quest objectives; item pages don't show them yet.
 - Fix (data): 398 quests that start from an item (The Essence of Eranikus, ...) listed a bogus quest giver "3" (QuestieDB stores their sparse giver list as `{"3": [item]}`, which the exporter read as an NPC id), and some lost their starting item. Their records now have the item only.
 
 - Disenchant results in item tooltips (off by default; Esc > Options > AddOns > ForeverDB > "Disenchant results in item tooltips"): bag, bank, loot and chat-link tooltips get a line like "Disenchant: 75% Strange Dust, 20% Greater Magic Essence, 5% Small Glimmering Shard". Rates are CMaNGOS's vanilla tables, not observed on Forever.
