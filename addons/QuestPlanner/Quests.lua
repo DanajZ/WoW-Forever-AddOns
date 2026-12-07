@@ -482,6 +482,8 @@ function Q.Tasks(id, here)
 
 	-- objectives: camps near the quest
 	local near = Midpoint(pickup, turnin) or here
+	-- a dungeon or raid quest farms inside when the instance beats the camps outside (Places.Camp)
+	local insideOk = setInside ~= nil or r.type == 81 or r.type == 62
 	local provided = {}
 	for _, row in ipairs(Pairs(r.srcitem)) do provided[row[1]] = true end
 	-- objectives only inside a dungeon: one "Run <dungeon>" task per dungeon, at its entrance
@@ -524,7 +526,7 @@ function Q.Tasks(id, here)
 		local tid = math.abs(target)
 		local name = P.Name(kind, tid)
 		local sources = { { kind = kind, id = tid, weight = 1 } }
-		local place, whyNot, inside = P.Camp(sources, near)
+		local place, whyNot, inside = P.Camp(sources, near, insideOk)
 		local label = (kind == "object" and "Use " or "Kill ") .. name .. (count > 1 and (" x" .. count) or "")
 		local obj = { type = kind == "object" and "object" or "monster", id = tid, count = count, name = name }
 		if place then
@@ -543,7 +545,7 @@ function Q.Tasks(id, here)
 			local place, whyNot, inside = nil, "no known source", nil
 			local label = "Collect " .. name .. (count > 1 and (" x" .. count) or "")
 			if #sources > 0 then
-				place, whyNot, inside = P.Camp(sources, near)
+				place, whyNot, inside = P.Camp(sources, near, insideOk)
 				if place then label = label .. " from " .. place.name end
 			elseif #vendors > 0 then
 				place, whyNot = P.Fixed(Targets("npc", vendors), near)

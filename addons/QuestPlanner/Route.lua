@@ -21,6 +21,11 @@ local _, ns = ...
 --    turn-in must stay in order), and moving one task, say a turn-in, to later in the route is
 --    exactly what 2-opt can't do without reversing what lies between.
 -- 2 and 3 repeat until neither finds an improvement, or the time budget runs out.
+-- 4. Pull forward (tiebreak): travel alone doesn't care when a task is done, so of two orders that
+--    cost the same it may save a task for a later visit to the same town (turn in part 1 now,
+--    pick up part 2 on the next trip through). Each stop (the consecutive tasks at one spot, moved
+--    together so it stays one stop), front to back, moves to the earliest place in the path where
+--    it adds at most PULL_SECONDS of travel and the rules allow it.
 local RT = {}
 ns.Route = RT
 
@@ -28,6 +33,7 @@ local EPS = 0.5                  -- seconds: smaller gains don't count (no endle
 local MAX_PASSES = 50
 local BUDGET_MS = 300            -- a big route stops improving after this long (the game would stutter)
 local OR_OPT_MAX = 3
+local PULL_SECONDS = 10          -- a task moves earlier when that costs at most this much travel
 
 -- items: { { w = world position, preds = { index, ... } } }; start: your world position (or nil).
 -- Returns order (item indices), stats.
@@ -201,6 +207,39 @@ function RT.Solve(items, start, costFn)
 			if outOfTime then stats.budgetHit = true end
 		until not (a1 or a2) or stats.passes >= MAX_PASSES or outOfTime
 	end
+
+	-- 4. pull forward
+	local function Pull()
+		local x = 2
+		while x <= n do
+			-- the stop starting at x: every following task at the same spot
+			local j = x
+			while j < n and items[a[j + 1]].w == items[a[x]].w do j = j + 1 end
+			-- (a stop that continues one before it is left alone: splitting it adds a stop)
+			if items[a[x - 1]].w ~= items[a[x]].w then
+				local first, last, prev, after = a[x], a[j], a[x - 1], a[j + 1]
+				local gain = D[prev][first]
+				if after then gain = gain + D[last][after] - D[prev][after] end
+				for t = 0, x - 2 do
+					local y = a[t + 1]
+					local delta = D[a[t]][first] + D[last][y] - D[a[t]][y] - gain
+					if delta <= PULL_SECONDS and MoveKeepsRules(x, j, t) then
+						Move(x, j, t)
+						stats.pulled = stats.pulled + 1
+						stats.pullCost = stats.pullCost + math.max(delta, 0)
+						break
+					end
+				end
+			end
+			x = j + 1
+			if debugprofilestop() - t0 > BUDGET_MS then
+				stats.budgetHit = true
+				return
+			end
+		end
+	end
+	stats.pulled, stats.pullCost = 0, 0
+	if not stats.cycle then Pull() end
 
 	-- every rule still holds (every move was checked; this only reports a bug in /qp debug)
 	local order = {}
