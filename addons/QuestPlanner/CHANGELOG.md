@@ -1,5 +1,9 @@
 # QuestPlanner changelog
 
+- Fix: of two orders with the same travel, the route could save a stop for a later visit to the same town. In Kargath it had you turn in The Rise of the Machines, then leave for Searing Gorge and pick up the next part only when you came back. Now a stop is done at the first point in the route where it adds at most 10 seconds of travel, so you do what's next to you before leaving. `/qp debug` shows how many stops were moved earlier and what they added. Existing routes are planned again at login.
+
+- Fix: a dungeon quest's item objective went to a poor camp outside when the item also drops inside the dungeon. The Last Element sent you to Scald, a rare in Searing Gorge, for Essence of the Elements, which about a hundred mobs in Blackrock Depths drop. For dungeon and raid quests, the dungeon's spawns now compete with the camps outside and win when there are more of them (they count a quarter, since a run is spread out). Rare creatures count a tenth wherever they are, since they're seldom up. Other quests still never send you into a dungeon when the objective has spawns outside. Press Recalculate to update an existing route.
+
 - Fix: a dungeon run with two entrances (Blackrock Depths: Searing Gorge and Burning Steppes) switched entrances halfway, so one run showed as several steps and counted a trip out and back. A run now uses one entrance, the one nearest where you come from. Existing routes are planned again at login.
 - `/qp debug`'s output, with the whole debug log, is saved at logout and `/reload` (in the character's saved variables), so it can be read after the session. The log line for each route now says how many dungeon runs it has and whether "Dungeon runs at the end" was on.
 - Fix: the options panel showed every checkbox unchecked even though the settings were on. They now show your saved settings.

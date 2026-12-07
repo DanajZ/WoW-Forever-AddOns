@@ -15,6 +15,8 @@ local CAMP_DRAW_YARDS = 300     -- spawns this close to the camp's center are dr
 local NEAR_QUEST_YARDS = 600    -- a camp this far from the quest counts half as much as one at the quest
 local MAX_POINTS = 300          -- camps are searched among at most this many spawns
 local OTHER_CONTINENT = 20000   -- yards, for comparing a spawn on another continent
+local RARE_SHARE = 0.1          -- a rare creature's spawns count this much (it's rarely up)
+local INSIDE_SHARE = 0.25       -- a dungeon's spawns count this much against a camp outside (spread out, a run)
 
 local function API()
 	local api = rawget(_G, "ForeverDB")
@@ -46,7 +48,7 @@ function P.Spawns(kind, id)
 					c.points[#c.points + 1] = { uiMap = s.uiMap, x = p[1], y = p[2], area = s.area, w = w }
 				end
 			end
-			if not any and (s.count or 0) > 0 then c.hidden[#c.hidden + 1] = { name = s.name, area = s.area } end
+			if not any and (s.count or 0) > 0 then c.hidden[#c.hidden + 1] = { name = s.name, area = s.area, count = s.count } end
 		end
 		spawnCache[key] = c
 	end
@@ -160,17 +162,44 @@ function P.Fixed(targets, near)
 	return nil, Missing(hidden), EntranceFor(hidden, near)
 end
 
+-- A rare creature (rank 2 rare elite, 4 rare) is up only now and then: its spawns count this much
+local function RareFactor(kind, id)
+	if kind ~= "npc" then return 1 end
+	local api = API()
+	local r = api and api.Get("npc", id)
+	local rank = r and r.rank
+	return (rank == 2 or rank == 4) and RARE_SHARE or 1
+end
+
 -- The best camp among the spawns of `sources` ({ { kind, id, weight } }; weight: the drop chance,
 -- 1 for kills) for a quest around `near`. Returns a place (with .kind/.id/.name of the source
 -- that spawns at its center), or nil, why not, and the entrance of the dungeon they're in.
-function P.Camp(sources, near)
+-- `insideOk` (a dungeon or raid quest): a dungeon full of sources beats a poor camp outside (a
+-- rare that roams near the entrance), so the objective becomes part of the dungeon run.
+function P.Camp(sources, near, insideOk)
 	local all, hidden = {}, {}
+	local insideMass = {}   -- [area] = sum of weight x spawns inside that instance
 	for _, s in ipairs(sources) do
 		local sp = P.Spawns(s.kind, s.id)
-		for _, h in ipairs(sp.hidden) do hidden[#hidden + 1] = h end
-		for _, p in ipairs(sp.points) do all[#all + 1] = { p = p, weight = s.weight or 1, src = s } end
+		local weight = (s.weight or 1) * RareFactor(s.kind, s.id)
+		for _, h in ipairs(sp.hidden) do
+			hidden[#hidden + 1] = h
+			if h.area then insideMass[h.area] = (insideMass[h.area] or 0) + weight * (h.count or 1) end
+		end
+		for _, p in ipairs(sp.points) do all[#all + 1] = { p = p, weight = weight, src = s } end
 	end
 	if #all == 0 then return nil, Missing(hidden), EntranceFor(hidden, near) end
+	-- the best instance to farm in instead, scored like a camp at its entrance
+	local door, doorScore
+	if insideOk then
+		for area, mass in pairs(insideMass) do
+			local d = P.DungeonEntrance(area, near)
+			if d then
+				local score = mass * INSIDE_SHARE / (1 + Far(near, d.w) / NEAR_QUEST_YARDS)
+				if not doorScore or score > doorScore then door, doorScore = d, score end
+			end
+		end
+	end
 	local pts = all
 	if #all > MAX_POINTS then
 		pts = {}
@@ -191,6 +220,7 @@ function P.Camp(sources, near)
 		local score = mass / (1 + Far(near, aw) / NEAR_QUEST_YARDS)
 		if not bestScore or score > bestScore then best, bestScore = a, score end
 	end
+	if door and doorScore > bestScore then return nil, "inside " .. door.name, door end
 	local p = best.p
 	return { uiMap = p.uiMap, x = p.x, y = p.y, area = p.area, w = p.w,
 		name = P.Name(best.src.kind, best.src.id), kind = best.src.kind, id = best.src.id }
