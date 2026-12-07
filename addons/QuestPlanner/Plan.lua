@@ -5,7 +5,7 @@ local _, ns = ...
 --   ns.cdb.route  = { at, tasks = { task (Quests.lua, place without its world position), travel }, cost, stats }
 -- Building: each quest you can do becomes its tasks (Quests.Tasks); tasks already done are left out;
 -- precedence rules tie them together; Route.Solve orders them from where you stand, everything inside
--- one dungeon as a single run (Visits).
+-- one dungeon in as few runs as the rules allow, usually one (Visits).
 -- Steps: consecutive tasks at the same spot (turn in one quest, pick up the next) are one step.
 local PL = {}
 ns.Plan = PL
@@ -19,7 +19,9 @@ local MAX_PREREQ_DEPTH = 25
 -- 4: no objective is dropped: QuestieDB drop sources, quest-reward items as prerequisites, else a
 --    step in the quest's dungeon run or at the quest giver.
 -- 5: of quests only one of which can be done (A Taste of Flame 4022 / 4023), the route keeps one.
-local ROUTE_VERSION = 5
+-- 6: a dungeon that can't be one run is split into the fewest runs; fewer stops break ties.
+-- 7: a run uses one entrance (Blackrock Depths switched between its two halfway).
+local ROUTE_VERSION = 7
 local notes = {}       -- [questID] = { text } from the last build: what couldn't be placed
 local state            -- PL.State() cache, dropped by PL.Invalidate()
 local legCache = {}
@@ -250,13 +252,81 @@ local function Acyclic(visits)
 	return seen == #visits
 end
 
+-- The tasks in an order that keeps every rule (Kahn's algorithm); shorter than `tasks` when the
+-- rules have a cycle (bad data).
+local function TaskOrder(tasks, before)
+	local inSet, waiting, succs = {}, {}, {}
+	for _, t in ipairs(tasks) do
+		inSet[t], succs[t] = true, {}
+	end
+	local ready = {}
+	for _, t in ipairs(tasks) do
+		local n = 0
+		for _, p in ipairs(before[t] or {}) do
+			if inSet[p] then
+				n = n + 1
+				tinsert(succs[p], t)
+			end
+		end
+		waiting[t] = n
+		if n == 0 then ready[#ready + 1] = t end
+	end
+	local out, i = {}, 1
+	while ready[i] do
+		local t = ready[i]
+		i = i + 1
+		out[#out + 1] = t
+		for _, s in ipairs(succs[t]) do
+			waiting[s] = waiting[s] - 1
+			if waiting[s] == 0 then ready[#ready + 1] = s end
+		end
+	end
+	return out
+end
+
+-- The fewest runs one dungeon's tasks (group) can be done in: [task] = run (0, 1, ...), or nil when
+-- the rules have a cycle. A task needs a later run than another of the group only when a chain of
+-- rules leads from that one out of the dungeon and back in (a quest turned in outside unlocks one
+-- inside); a chain that stays inside fits in the same run. run = the most such exits on any chain
+-- leading to the task (longest path), which is the fewest runs possible.
+local function RunsOf(topo, nTasks, before, group)
+	if #topo < nTasks then return nil end
+	local inGroup, run, reach = {}, {}, {}
+	for _, t in ipairs(group) do inGroup[t] = true end
+	for _, x in ipairs(topo) do
+		if inGroup[x] then
+			local r = 0
+			for _, p in ipairs(before[x] or {}) do
+				if inGroup[p] then
+					if run[p] and run[p] > r then r = run[p] end
+				elseif reach[p] and reach[p] + 1 > r then
+					r = reach[p] + 1
+				end
+			end
+			run[x] = r
+		else
+			-- reach: the latest run this outside task waits on (nil: none)
+			local r
+			for _, p in ipairs(before[x] or {}) do
+				local v
+				if inGroup[p] then v = run[p] else v = reach[p] end
+				if v and (not r or v > r) then r = v end
+			end
+			reach[x] = r
+		end
+	end
+	return run
+end
+
 -- The visits the solver orders: each task on its own, except that everything inside one dungeon
--- (objectives, givers and turn-ins there, of any quest) is one run, done once. The solver only
--- counts travel, so to it two runs cost no more than one; in play a second run is a whole extra
--- dungeon. A dungeon stays split when one run can't work (a quest turned in outside unlocks
--- another inside: merging would make a cycle).
+-- (objectives, givers and turn-ins there, of any quest) is done in as few runs as the rules allow.
+-- The solver only counts travel, so to it two runs cost no more than one; in play a second run is
+-- a whole extra dungeon. So the number of runs comes first and is settled here, before the solver
+-- weighs any travel. Usually that's one run; when a quest turned in outside unlocks another inside,
+-- it's the fewest that work (RunsOf), each run holding everything that can be done by then.
 -- tasks: the route's tasks; before: [task] = { predecessor tasks }.
--- Returns { { tasks = { in order }, w, preds = { visit index } } }, how many dungeons were merged.
+-- Returns { { tasks = { in order }, w, preds = { visit index } } }, how many dungeons are grouped
+-- into runs, how many runs that is.
 local function Visits(tasks, before)
 	local groupOf, groups, order = {}, {}, {}
 	for _, t in ipairs(tasks) do
@@ -277,7 +347,7 @@ local function Visits(tasks, before)
 			local area = groupOf[t]
 			local i = area and byArea[area]
 			if not i then
-				visits[#visits + 1] = { tasks = {}, w = t.place.w, preds = {} }
+				visits[#visits + 1] = { tasks = {}, w = t.place.w, preds = {}, run = area and true or nil }
 				i = #visits
 				if area then byArea[area] = i end
 			end
@@ -299,14 +369,23 @@ local function Visits(tasks, before)
 		return visits
 	end
 
-	local merged = 0
+	local merged, runs = 0, 0
+	local topo = TaskOrder(tasks, before)
 	for _, area in ipairs(order) do
-		if #groups[area] > 1 then
-			for _, t in ipairs(groups[area]) do groupOf[t] = area end
+		local group = groups[area]
+		local runOf = #group > 1 and RunsOf(topo, #tasks, before, group)
+		if runOf then
+			local most = 0
+			for _, t in ipairs(group) do
+				groupOf[t] = area .. "#" .. runOf[t]
+				if runOf[t] > most then most = runOf[t] end
+			end
+			-- (runs of dungeons grouped earlier can still make a cycle: then this one stays split)
 			if Acyclic(Build()) then
 				merged = merged + 1
+				runs = runs + most + 1
 			else
-				for _, t in ipairs(groups[area]) do groupOf[t] = nil end
+				for _, t in ipairs(group) do groupOf[t] = nil end
 			end
 		end
 	end
@@ -337,7 +416,93 @@ local function Visits(tasks, before)
 			if #sorted == #v.tasks then v.tasks = sorted end
 		end
 	end
-	return visits, merged
+	return visits, merged, runs
+end
+
+-- Orders the visits from `here`. With "Dungeon runs at the end" on, in two parts: first every
+-- visit that needs no dungeon run, then the dungeon runs and everything that waits on one (their
+-- turn-ins, follow-up quests), solved from where the first part ends. Pickups of dungeon quests
+-- stay in the first part, so you collect them while questing.
+-- Returns order (visit indices), stats.
+-- What the solver minimizes between two visits: the travel time, plus STOP_COST when they're at
+-- different spots. Two tasks at one spot (turn in one quest, pick up the next) are then one stop
+-- whenever that's free, so of two orders with the same travel the one with fewer stops wins. It
+-- stays a tiebreak: a second is nothing next to real travel, but more than Route.lua's EPS, so
+-- its improvement passes still act on it. (World positions are cached per spot: one spot, one table.)
+local STOP_COST = 1
+local function StopCost(a, b)
+	local c = T.Cost(a, b)
+	if a ~= b then c = c + STOP_COST end
+	return c
+end
+
+local function SolveVisits(visits, here)
+	local function Items(list)
+		local items, at = {}, {}
+		for i, vi in ipairs(list) do at[vi] = i end
+		for i, vi in ipairs(list) do
+			local preds = {}
+			for _, p in ipairs(visits[vi].preds) do
+				if at[p] then preds[#preds + 1] = at[p] end
+			end
+			items[i] = { w = visits[vi].w, preds = preds }
+		end
+		return items
+	end
+	local all = {}
+	for i = 1, #visits do all[i] = i end
+	if not ns.db.dungeonsLast then
+		return RT.Solve(Items(all), here, StopCost)
+	end
+
+	-- late: dungeon visits and, transitively, every visit with a late predecessor
+	local late = {}
+	for i, v in ipairs(visits) do
+		for _, t in ipairs(v.tasks) do
+			if t.dungeon then late[i] = true break end
+		end
+	end
+	local changed = true
+	while changed do
+		changed = false
+		for i, v in ipairs(visits) do
+			if not late[i] then
+				for _, p in ipairs(v.preds) do
+					if late[p] then
+						late[i], changed = true, true
+						break
+					end
+				end
+			end
+		end
+	end
+	local early, rest = {}, {}
+	for i = 1, #visits do
+		if late[i] then rest[#rest + 1] = i else early[#early + 1] = i end
+	end
+	if #rest == 0 or #early == 0 then
+		local order, stats = RT.Solve(Items(all), here, StopCost)
+		stats.lateVisits = #rest
+		return order, stats
+	end
+
+	local o1, s1 = RT.Solve(Items(early), here, StopCost)
+	local order = {}
+	for x, li in ipairs(o1) do order[x] = early[li] end
+	local from = visits[order[#order]]
+	from = from.tasks[#from.tasks].place.w
+	-- (the second part's cost includes the leg from there to its first visit)
+	local o2, s2 = RT.Solve(Items(rest), from, StopCost)
+	for _, li in ipairs(o2) do order[#order + 1] = rest[li] end
+
+	local stats = { n = #visits, lateVisits = #rest }
+	for _, k in ipairs({ "twoOpt", "orOpt", "passes", "matrixMs", "ms", "cost", "initial" }) do
+		if s1[k] or s2[k] then stats[k] = (s1[k] or 0) + (s2[k] or 0) end
+	end
+	stats.budgetHit = s1.budgetHit or s2.budgetHit
+	stats.cycle = s1.cycle or s2.cycle
+	stats.broken = s1.broken or s2.broken
+	return order, stats
 end
 
 function PL.PlaceWorld(place)
@@ -412,27 +577,38 @@ function PL.Build(announce)
 	end
 
 	-- the solver orders visits: one per task, except one run per dungeon (Visits)
-	local visits, merged = Visits(tasks, before)
-	local items = {}
-	for i, v in ipairs(visits) do items[i] = { w = v.w, preds = v.preds } end
-	local order, stats = RT.Solve(items, here, T.Cost)
-	stats.dungeonRuns = merged
+	local visits, merged, runs = Visits(tasks, before)
+	local order, stats = SolveVisits(visits, here)
+	stats.dungeonRuns, stats.runCount = merged, runs
 
 	local route = { at = time(), version = ROUTE_VERSION, tasks = {}, stats = stats, quests = quests, left = skippedQuests }
 	local prevW = here
 	for _, vi in ipairs(order) do
-		for _, t in ipairs(visits[vi].tasks) do
+		local v = visits[vi]
+		if v.run then
+			-- one entrance for the whole run (a dungeon with two, like Blackrock Depths): of the
+			-- entrances its tasks were placed at, the nearest to where you come from. Inside, the
+			-- run reaches everything; switching entrances halfway counted a trip out and back.
+			local best, bestC
+			for _, t in ipairs(v.tasks) do
+				local c = T.Cost(prevW, t.place.w)
+				if not bestC or c < bestC then best, bestC = t.place, c end
+			end
+			for _, t in ipairs(v.tasks) do t.place = best end
+		end
+		for _, t in ipairs(v.tasks) do
 			local saved = SavedTask(t)
 			saved.travel = T.Cost(prevW, t.place.w)
 			prevW = t.place.w
 			route.tasks[#route.tasks + 1] = saved
 		end
 	end
-	-- the legs as saved (a dungeon with two entrances: the solver saw the run at the first one)
+	-- the legs as saved (a run's entrance can differ from the one the solver saw: its first task's)
 	route.cost = 0
 	for _, saved in ipairs(route.tasks) do route.cost = route.cost + (saved.travel or 0) end
 	ns.cdb.route = route
-	ns.Log(("route: %d tasks, %d quests, %s -> %s, 2-opt %d, Or-opt %d, %d passes, %.0f ms%s%s"):format(#route.tasks, quests,
+	ns.Log(("route: %d tasks, %d quests, %d dungeons in %d runs%s, %s -> %s, 2-opt %d, Or-opt %d, %d passes, %.0f ms%s%s"):format(#route.tasks, quests,
+		merged, runs, ns.db.dungeonsLast and (", dungeon runs at the end (" .. (stats.lateVisits or 0) .. " visits)") or "",
 		T.TimeText(stats.initial), T.TimeText(stats.cost), stats.twoOpt or 0, stats.orOpt or 0, stats.passes or 0, stats.ms or 0,
 		stats.budgetHit and " (time budget hit)" or "", stats.cycle and " (prerequisite cycle)" or ""))
 	PL.Invalidate()
@@ -575,8 +751,8 @@ function PL.Describe()
 	local st = route.stats or {}
 	out[#out + 1] = ("route: built %s (planner v%d, current v%d), %d tasks for %d quests (%d left out); travel %s, nearest neighbour gave %s"):format(
 		date("%Y-%m-%d %H:%M", route.at or 0), route.version or 1, ROUTE_VERSION, #route.tasks, route.quests or 0, route.left or 0, T.TimeText(st.cost), T.TimeText(st.initial))
-	out[#out + 1] = ("  solver: %d visits (%d dungeons as one run), 2-opt swaps %d, Or-opt moves %d, %d passes, matrix %.0f ms, total %.0f ms%s%s%s"):format(
-		st.n or 0, st.dungeonRuns or 0, st.twoOpt or 0, st.orOpt or 0, st.passes or 0, st.matrixMs or 0, st.ms or 0, st.budgetHit and ", time budget hit" or "",
+	out[#out + 1] = ("  solver: %d visits (%d dungeons in %d runs%s), 2-opt swaps %d, Or-opt moves %d, %d passes, matrix %.0f ms, total %.0f ms%s%s%s"):format(
+		st.n or 0, st.dungeonRuns or 0, st.runCount or st.dungeonRuns or 0, st.lateVisits and (", " .. st.lateVisits .. " at the end") or "", st.twoOpt or 0, st.orOpt or 0, st.passes or 0, st.matrixMs or 0, st.ms or 0, st.budgetHit and ", time budget hit" or "",
 		st.cycle and ", prerequisite CYCLE" or "", st.broken and ", order BROKEN" or "")
 	local s = PL.State()
 	if s then
