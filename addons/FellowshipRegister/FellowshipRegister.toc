@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: Fellowship Register
+## Notes: Remembers who you grouped with (by character ID, so renames don't hide them), lets you flag bad players, and warns you or your group when a flagged player shows up again.
+## Author: Danaj
+## Version: @project-version@
+## SavedVariables: FellowshipRegisterDB
+## IconTexture: Interface\AddOns\FellowshipRegister\Media\Icon
+
+Core.lua
+Integrations.lua
+UI.lua
+Options.lua

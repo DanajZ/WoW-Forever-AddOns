@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: Fading Ink
+## Notes: Deletes short-lived chat messages (loot, XP, reputation, ...) from chat windows after a delay you set per message type.
+## Author: Danaj
+## Version: @project-version@
+## SavedVariables: FadingInkDB
+## IconTexture: Interface\AddOns\FadingInk\Media\Icon
+
+Data.lua
+Loot.lua
+Core.lua
+Options.lua

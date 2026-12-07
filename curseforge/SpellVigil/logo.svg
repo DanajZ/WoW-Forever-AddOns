@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+<defs>
+	<radialGradient id="leather" cx="50%" cy="42%" r="72%">
+		<stop offset="0" stop-color="#4b2d1b"/>
+		<stop offset="0.6" stop-color="#2c1a10"/>
+		<stop offset="1" stop-color="#140b06"/>
+	</radialGradient>
+	<radialGradient id="vignette" cx="50%" cy="50%" r="70%">
+		<stop offset="0.6" stop-color="#000" stop-opacity="0"/>
+		<stop offset="1" stop-color="#000" stop-opacity="0.55"/>
+	</radialGradient>
+	<filter id="grain" x="0" y="0" width="400" height="400" filterUnits="userSpaceOnUse">
+		<feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="3" seed="7"/>
+		<feColorMatrix values="0 0 0 0 0.08  0 0 0 0 0.04  0 0 0 0 0.02  0.9 0 0 0 -0.32"/>
+	</filter>
+	<filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+		<feGaussianBlur stdDeviation="7"/>
+	</filter>
+	<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#fbe7a6"/>
+		<stop offset="0.45" stop-color="#d9a945"/>
+		<stop offset="1" stop-color="#8a5a1c"/>
+	</linearGradient>
+	<linearGradient id="goldSide" x1="0" y1="0" x2="1" y2="0">
+		<stop offset="0" stop-color="#8a5a1c"/>
+		<stop offset="0.5" stop-color="#f4d888"/>
+		<stop offset="1" stop-color="#8a5a1c"/>
+	</linearGradient>
+	<radialGradient id="parchment" cx="45%" cy="40%" r="65%">
+		<stop offset="0" stop-color="#f6e9c6"/>
+		<stop offset="0.65" stop-color="#dcc28c"/>
+		<stop offset="1" stop-color="#b8955a"/>
+	</radialGradient>
+
+	<radialGradient id="glow" cx="50%" cy="50%" r="50%">
+		<stop offset="0" stop-color="#ffe08a" stop-opacity="0.6"/>
+		<stop offset="1" stop-color="#ffb347" stop-opacity="0"/>
+	</radialGradient>
+	<radialGradient id="flame" cx="50%" cy="72%" r="65%">
+		<stop offset="0" stop-color="#fffbe6"/>
+		<stop offset="0.4" stop-color="#ffd25a"/>
+		<stop offset="0.8" stop-color="#f08a24"/>
+		<stop offset="1" stop-color="#c4501a"/>
+	</radialGradient>
+	<linearGradient id="wax" x1="0" y1="0" x2="1" y2="0">
+		<stop offset="0" stop-color="#bfa878"/>
+		<stop offset="0.4" stop-color="#f6ead0"/>
+		<stop offset="1" stop-color="#cdb58a"/>
+	</linearGradient>
+</defs>
+
+	<rect width="400" height="400" fill="url(#leather)"/>
+	<rect width="400" height="400" fill="#000" filter="url(#grain)"/>
+	<rect width="400" height="400" fill="url(#vignette)"/>
+	<rect x="12" y="12" width="376" height="376" rx="30" fill="none" stroke="url(#gold)" stroke-width="7"/>
+	<rect x="27" y="27" width="346" height="346" rx="20" fill="none" stroke="#d9a945" stroke-opacity="0.5" stroke-width="1.5"/>
+	<polygon points="44.0,37.0 51.0,44.0 44.0,51.0 37.0,44.0" fill="url(#gold)"/><polygon points="356.0,37.0 363.0,44.0 356.0,51.0 349.0,44.0" fill="url(#gold)"/><polygon points="44.0,349.0 51.0,356.0 44.0,363.0 37.0,356.0" fill="url(#gold)"/><polygon points="356.0,349.0 363.0,356.0 356.0,363.0 349.0,356.0" fill="url(#gold)"/>
+
+	<circle cx="200.0" cy="148" r="112" fill="url(#glow)"/>
+	<circle cx="200.0" cy="148" r="74" fill="none" stroke="#ffe9a8" stroke-width="5" stroke-linecap="round" stroke-dasharray="0.1 19.27"/>
+	<circle cx="200.0" cy="148" r="74" fill="none" stroke="#ffe9a8" stroke-opacity="0.25" stroke-width="1.5"/>
+	<ellipse cx="200.0" cy="312" rx="70" ry="14" fill="#000" opacity="0.5" filter="url(#shadow)"/>
+	<circle cx="268" cy="296" r="13" fill="none" stroke="url(#gold)" stroke-width="5"/>
+	<ellipse cx="200.0" cy="300" rx="64" ry="15" fill="url(#gold)" stroke="#5a3a1e" stroke-width="1.5"/>
+	<ellipse cx="200.0" cy="296" rx="48" ry="9" fill="#8a5a1c"/>
+	<rect x="178" y="186" width="44" height="110" fill="url(#wax)"/>
+	<ellipse cx="200.0" cy="296" rx="22" ry="5" fill="#bfa878"/>
+	<ellipse cx="200.0" cy="186" rx="22" ry="6" fill="#fff4d8"/>
+	<path d="M180,188 C180,205 186,210 186,222 C186,230 178,230 178,222 Z" fill="#f6ead0"/>
+	<line x1="200.0" y1="186" x2="200.0" y2="170" stroke="#2a180c" stroke-width="3" stroke-linecap="round"/>
+	<path d="M200,96 C214,122 224,142 214,162 C208,174 192,174 186,162 C176,142 188,122 200,96 Z" fill="url(#flame)"/>
+	<ellipse cx="200.0" cy="160" rx="5" ry="9" fill="#fffef5"/>
+
+</svg>

@@ -1,7 +1,7 @@
-"""Exporter for ForeverUI's world map NPC icons (addons/ForeverUI/Data/MapNPCs.lua).
+"""Exporter for GiltEdge's world map NPC icons (addons/GiltEdge/Data/MapNPCs.lua).
 
 Town NPCs with a service (vendors, trainers, auctioneers, bankers, spirit healers, ...) and where they stand on each
-zone map, from the same sources and spawn conversion as ForeverDB (foreverdb.Context).
+zone map, from the same sources and spawn conversion as WorldGazetteer (worldgazetteer.Context).
 
 Format (Lua, loaded into ns.MapNPCData):
   npcs = { [npcID] = { name, subname, roles, side, class } }
@@ -15,14 +15,14 @@ Output is sorted, so rebuilding unchanged data writes an identical file.
 import os
 import re
 
-from foreverdb import NPC_FLAG_ROLES
+from worldgazetteer import NPC_FLAG_ROLES
 
-# Must match ROLE in addons/ForeverUI/Modules/MapNPCs.lua
+# Must match ROLE in addons/GiltEdge/Modules/MapNPCs.lua
 ROLE = {"vendor": 1, "repair": 2, "classTrainer": 4, "professionTrainer": 8, "auctioneer": 16, "banker": 32,
 	"innkeeper": 64, "flightmaster": 128, "stablemaster": 256, "battlemaster": 512, "spiritHealer": 1024}
 KEEP = {"vendor", "repair", "trainer", "auctioneer", "banker", "innkeeper", "flightmaster", "stablemaster", "battlemaster",
 	"spiritHealer"}
-# npc flags only the map uses (ForeverDB's NPC_FLAG_ROLES leaves them out): spirit healer, spirit guide (battlegrounds)
+# npc flags only the map uses (WorldGazetteer's NPC_FLAG_ROLES leaves them out): spirit healer, spirit guide (battlegrounds)
 MAP_FLAG_ROLES = {32: "spiritHealer", 64: "spiritHealer"}
 
 CLASSES = ("WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID")

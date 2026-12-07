@@ -1,4 +1,4 @@
-"""Exporter for ForeverUI's library book tracker (addons/ForeverUI/Data/LibraryBooks.lua).
+"""Exporter for GiltEdge's library book tracker (addons/GiltEdge/Data/LibraryBooks.lua).
 
 The library books ("A fine addition to any library's collection") are each picked up from one
 world object and handed in to a librarian through a quest of their own (e.g. 79091 "Archmage

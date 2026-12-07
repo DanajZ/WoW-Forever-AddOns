@@ -223,7 +223,8 @@
         "BankFrame",
         "OBJECTIVE_TRACKER_COLOR",
         "DirtiableMixin",
-        "GenerateClosure"
+        "GenerateClosure",
+        "PaperDollItemSlotButton_Update"
     ],
     "Lua.type.weakUnionCheck": true
 }

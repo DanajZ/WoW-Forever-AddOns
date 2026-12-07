@@ -1,0 +1,26 @@
+## Interface: 16001
+## Title: World Gazetteer
+## Notes: Searchable database of Forever's items, creatures, quests, objects and spells: drops, vendors, quests and spawns.
+## Author: Danaj
+## Version: @project-version@
+## Dependencies: WorldGazetteer_Data
+## SavedVariables: WorldGazetteerDB
+## IconTexture: Interface\AddOns\WorldGazetteer\Media\Icon
+
+Data\Rates.lua
+Core.lua
+Store.lua
+Index.lua
+Kinds.lua
+Records.lua
+Rates.lua
+Query.lua
+API.lua
+UI\Util.lua
+UI\Categories.lua
+UI\Results.lua
+UI\Map.lua
+UI\Pages.lua
+UI\Frame.lua
+Integrations.lua
+Commands.lua

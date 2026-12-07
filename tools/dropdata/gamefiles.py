@@ -21,7 +21,7 @@ BUILDS_URL = "https://wago.tools/api/builds"
 CSV_URL = "https://wago.tools/db2/{table}/csv?build={build}"
 PRODUCT = "wowf"
 RECIPE_TABLES = ("SpellReagents", "SpellEffect", "SkillLineAbility", "SkillLine", "ItemEffect", "ItemXItemEffect")
-# plus world.TABLES, read by world.py for ForeverDB: items, spells, maps, zones, factions, creature types
+# plus world.TABLES, read by world.py for WorldGazetteer: items, spells, maps, zones, factions, creature types
 TABLES = RECIPE_TABLES + tuple(t for t in world.TABLES if t not in RECIPE_TABLES)
 EFFECT_CREATE_ITEM = 24
 TRIGGER_ON_USE = 0

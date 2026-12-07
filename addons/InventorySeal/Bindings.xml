@@ -1,0 +1,9 @@
+<!-- Key binding: mark / unmark the item under the mouse. Loaded by the client
+     automatically (not listed in the TOC). The Keybindings page titles the
+     section with _G[category]; that global and BINDING_NAME_INVENTORYSEAL_TOGGLE
+     are set in Core.lua, as is InventorySeal.ToggleUnderMouse. No default key. -->
+<Bindings>
+	<Binding name="INVENTORYSEAL_TOGGLE" category="BINDING_HEADER_INVENTORYSEAL">
+		InventorySeal.ToggleUnderMouse()
+	</Binding>
+</Bindings>
