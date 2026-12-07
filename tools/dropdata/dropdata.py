@@ -5,7 +5,7 @@
   python tools/dropdata/dropdata.py watch --deploy   ...and deploy each addon whose data changed to the game
   python tools/dropdata/dropdata.py status        what's in the database and when it was pulled
   python tools/dropdata/dropdata.py classic|gamefiles|questie|everloot|build   run one step on its own
-  python tools/dropdata/dropdata.py verify        decode ForeverDB records back and compare them to the database
+  python tools/dropdata/dropdata.py verify        decode WorldGazetteer records back and compare them to the database
   python tools/dropdata/dropdata.py missing       quests no source gives a starter, to triage into overrides.py
 
 See tools/dropdata/README.md.
@@ -23,7 +23,7 @@ import classic
 import db
 import everloot
 import export
-import foreverdb
+import worldgazetteer
 import gamefiles
 import questie
 
@@ -31,11 +31,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_DB = os.path.join(HERE, "drops.sqlite")
 DEFAULT_CACHE = os.path.join(HERE, "cache")
-DEFAULT_OUT = os.path.join(REPO, "addons", "FarmPlanner", "Data", "Drops.lua")
-FOREVERDB_DATA = os.path.join(REPO, "addons", "ForeverDB_Data")
-FOREVERDB_RATES = os.path.join(REPO, "addons", "ForeverDB", "Data", "Rates.lua")
-FOREVERUI_MAPNPCS = os.path.join(REPO, "addons", "ForeverUI", "Data", "MapNPCs.lua")
-FOREVERUI_BOOKS = os.path.join(REPO, "addons", "ForeverUI", "Data", "LibraryBooks.lua")
+DEFAULT_OUT = os.path.join(REPO, "addons", "ResourceSurvey", "Data", "Drops.lua")
+WORLDGAZETTEER_DATA = os.path.join(REPO, "addons", "WorldGazetteer_Data")
+WORLDGAZETTEER_RATES = os.path.join(REPO, "addons", "WorldGazetteer", "Data", "Rates.lua")
+GILTEDGE_MAPNPCS = os.path.join(REPO, "addons", "GiltEdge", "Data", "MapNPCs.lua")
+GILTEDGE_BOOKS = os.path.join(REPO, "addons", "GiltEdge", "Data", "LibraryBooks.lua")
 
 
 def Stamp():
@@ -51,22 +51,22 @@ def _FileHash(path):
 
 
 def Build(conn, args, worldChanged=True):
-	"""worldChanged False: only Everloot changed, so ForeverDB's big TOC stays as it is.
+	"""worldChanged False: only Everloot changed, so WorldGazetteer's big TOC stays as it is.
 	Returns the names of the addons whose data files changed on disk."""
 	outputs = {}  # path -> addon folder name
-	if args.target in ("farmplanner", "all"):
-		outputs[args.out] = "FarmPlanner"
-	if args.target in ("foreverdb", "all"):
-		outputs[FOREVERDB_RATES] = "ForeverDB"
-		outputs[os.path.join(FOREVERDB_DATA, "ForeverDB_Data.toc")] = "ForeverDB_Data"
-		outputs[FOREVERUI_MAPNPCS] = "ForeverUI"
-		outputs[FOREVERUI_BOOKS] = "ForeverUI"
+	if args.target in ("resourcesurvey", "all"):
+		outputs[args.out] = "ResourceSurvey"
+	if args.target in ("worldgazetteer", "all"):
+		outputs[WORLDGAZETTEER_RATES] = "WorldGazetteer"
+		outputs[os.path.join(WORLDGAZETTEER_DATA, "WorldGazetteer_Data.toc")] = "WorldGazetteer_Data"
+		outputs[GILTEDGE_MAPNPCS] = "GiltEdge"
+		outputs[GILTEDGE_BOOKS] = "GiltEdge"
 	before = {path: _FileHash(path) for path in outputs}
-	if args.target in ("farmplanner", "all"):
+	if args.target in ("resourcesurvey", "all"):
 		export.Build(conn, args.out, scope=args.scope, minChance=args.min_chance / 100, maxSources=args.max_sources)
-	if args.target in ("foreverdb", "all"):
-		foreverdb.Build(conn, FOREVERDB_DATA, FOREVERDB_RATES, ratesOnly=not worldChanged, mapNpcsPath=FOREVERUI_MAPNPCS,
-			libraryBooksPath=FOREVERUI_BOOKS)
+	if args.target in ("worldgazetteer", "all"):
+		worldgazetteer.Build(conn, WORLDGAZETTEER_DATA, WORLDGAZETTEER_RATES, ratesOnly=not worldChanged, mapNpcsPath=GILTEDGE_MAPNPCS,
+			libraryBooksPath=GILTEDGE_BOOKS)
 	changed = []
 	for path, name in outputs.items():
 		if _FileHash(path) != before[path] and name not in changed:
@@ -95,8 +95,8 @@ def Deploy(names):
 			print(f"deploy: {output.splitlines()[-1] if output else name}")
 		else:
 			print(f"deploy: {name} FAILED (exit {result.returncode}): {output}")
-	if "ForeverDB_Data" in names:
-		print("deploy: ForeverDB_Data's TOC changed - restart the game client (a /reload won't load it)")
+	if "WorldGazetteer_Data" in names:
+		print("deploy: WorldGazetteer_Data's TOC changed - restart the game client (a /reload won't load it)")
 	else:
 		print("deploy: /reload in game to load the new data")
 
@@ -127,7 +127,7 @@ def Update(conn, args, doClassic=True, doEverloot=True):
 		unknown, linked = everloot.LinkNames(conn)
 		print(f"link: {linked} of {unknown} Forever-only NPCs matched to Classic ids by name")
 	if changed or args.force or not os.path.exists(args.out):
-		built = Build(conn, args, worldChanged=worldChanged or args.force or not os.path.exists(os.path.join(FOREVERDB_DATA, "ForeverDB_Data.toc")))
+		built = Build(conn, args, worldChanged=worldChanged or args.force or not os.path.exists(os.path.join(WORLDGAZETTEER_DATA, "WorldGazetteer_Data.toc")))
 		if args.deploy:
 			Deploy(built)
 	else:
@@ -181,7 +181,7 @@ def Status(conn):
 	print(f"  commit    {str(meta.get('questie.commit', '-'))[:10]}   imported {meta.get('questie.imported', 'never')}")
 	for entity, count in q("SELECT entity, COUNT(*) FROM questie GROUP BY entity ORDER BY entity"):
 		print(f"  {entity:<10} {count:>9,}")
-	print("ForeverDB world tables")
+	print("WorldGazetteer world tables")
 	for table in ("classic_quest", "classic_quest_relation", "classic_spawn", "classic_vendor", "classic_trainer", "classic_kill_rep"):
 		print(f"  {table:<24} {q(f'SELECT COUNT(*) FROM {table}')[0][0]:>9,}")
 	print(f"  {'wow_table':<24} {q('SELECT COUNT(*) FROM wow_table')[0][0]:>9,}  ({meta.get('world.imported', 'never')})")
@@ -204,7 +204,7 @@ def Main(argv=None):
 	parser.add_argument("--db", default=DEFAULT_DB, help="SQLite file (default: tools/dropdata/drops.sqlite)")
 	parser.add_argument("--cache", default=DEFAULT_CACHE, help="download cache folder")
 	parser.add_argument("--out", default=DEFAULT_OUT, help="Lua file to write")
-	parser.add_argument("--target", choices=["farmplanner", "foreverdb", "all"], default="all",
+	parser.add_argument("--target", choices=["resourcesurvey", "worldgazetteer", "all"], default="all",
 		help="which addon's data files to write (default: all)")
 	parser.add_argument("--scope", choices=["reagents", "all"], default="reagents",
 		help="items to export: reagents and trade goods (plus anything Everloot measured), or every item")
@@ -239,9 +239,9 @@ def Main(argv=None):
 			if args.deploy:
 				Deploy(built)
 		elif args.command == "missing":
-			foreverdb.Missing(conn)
+			worldgazetteer.Missing(conn)
 		elif args.command == "verify":
-			return 0 if foreverdb.Verify(conn, FOREVERDB_DATA) else 1
+			return 0 if worldgazetteer.Verify(conn, WORLDGAZETTEER_DATA) else 1
 	except KeyboardInterrupt:
 		print("stopped")
 	finally:

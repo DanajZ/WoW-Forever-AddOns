@@ -6,8 +6,8 @@
 
 .EXAMPLE
   .\scripts\Deploy-Addon.ps1                       # deploy every addon under addons/
-  .\scripts\Deploy-Addon.ps1 -Name ForeverUI  # deploy one addon
-  .\scripts\Deploy-Addon.ps1 -Name ForeverUI -Remove
+  .\scripts\Deploy-Addon.ps1 -Name GiltEdge  # deploy one addon
+  .\scripts\Deploy-Addon.ps1 -Name GiltEdge -Remove
   .\scripts\Deploy-Addon.ps1 -Status               # show what is deployed, from which branch/commit
 
 .NOTES

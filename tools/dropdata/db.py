@@ -119,7 +119,7 @@ CREATE TABLE IF NOT EXISTS skill (
 );
 
 -- ---------------------------------------------------------------------------
--- ForeverDB world data (classic.py, world.py, questie.py). Wide rows are kept as JSON:
+-- WorldGazetteer world data (classic.py, world.py, questie.py). Wide rows are kept as JSON:
 -- the exporter reads them whole, and nothing queries inside them.
 -- ---------------------------------------------------------------------------
 

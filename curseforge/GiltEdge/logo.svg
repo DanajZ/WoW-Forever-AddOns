@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+<defs>
+	<radialGradient id="leather" cx="50%" cy="42%" r="72%">
+		<stop offset="0" stop-color="#4b2d1b"/>
+		<stop offset="0.6" stop-color="#2c1a10"/>
+		<stop offset="1" stop-color="#140b06"/>
+	</radialGradient>
+	<radialGradient id="vignette" cx="50%" cy="50%" r="70%">
+		<stop offset="0.6" stop-color="#000" stop-opacity="0"/>
+		<stop offset="1" stop-color="#000" stop-opacity="0.55"/>
+	</radialGradient>
+	<filter id="grain" x="0" y="0" width="400" height="400" filterUnits="userSpaceOnUse">
+		<feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="3" seed="7"/>
+		<feColorMatrix values="0 0 0 0 0.08  0 0 0 0 0.04  0 0 0 0 0.02  0.9 0 0 0 -0.32"/>
+	</filter>
+	<filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+		<feGaussianBlur stdDeviation="7"/>
+	</filter>
+	<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#fbe7a6"/>
+		<stop offset="0.45" stop-color="#d9a945"/>
+		<stop offset="1" stop-color="#8a5a1c"/>
+	</linearGradient>
+	<linearGradient id="goldSide" x1="0" y1="0" x2="1" y2="0">
+		<stop offset="0" stop-color="#8a5a1c"/>
+		<stop offset="0.5" stop-color="#f4d888"/>
+		<stop offset="1" stop-color="#8a5a1c"/>
+	</linearGradient>
+	<radialGradient id="parchment" cx="45%" cy="40%" r="65%">
+		<stop offset="0" stop-color="#f6e9c6"/>
+		<stop offset="0.65" stop-color="#dcc28c"/>
+		<stop offset="1" stop-color="#b8955a"/>
+	</radialGradient>
+
+	<linearGradient id="cover" x1="0" y1="0" x2="1" y2="1">
+		<stop offset="0" stop-color="#2f5279"/><stop offset="1" stop-color="#132238"/>
+	</linearGradient>
+	<linearGradient id="pagesRight" x1="0" y1="0" x2="1" y2="0">
+		<stop offset="0" stop-color="#8a5a1c"/><stop offset="0.5" stop-color="#fbe7a6"/><stop offset="1" stop-color="#b8862b"/>
+	</linearGradient>
+	<linearGradient id="pagesBottom" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#b8862b"/><stop offset="0.5" stop-color="#f4d888"/><stop offset="1" stop-color="#8a5a1c"/>
+	</linearGradient>
+</defs>
+
+	<rect width="400" height="400" fill="url(#leather)"/>
+	<rect width="400" height="400" fill="#000" filter="url(#grain)"/>
+	<rect width="400" height="400" fill="url(#vignette)"/>
+	<rect x="12" y="12" width="376" height="376" rx="30" fill="none" stroke="url(#gold)" stroke-width="7"/>
+	<rect x="27" y="27" width="346" height="346" rx="20" fill="none" stroke="#d9a945" stroke-opacity="0.5" stroke-width="1.5"/>
+	<polygon points="44.0,37.0 51.0,44.0 44.0,51.0 37.0,44.0" fill="url(#gold)"/><polygon points="356.0,37.0 363.0,44.0 356.0,51.0 349.0,44.0" fill="url(#gold)"/><polygon points="44.0,349.0 51.0,356.0 44.0,363.0 37.0,356.0" fill="url(#gold)"/><polygon points="356.0,349.0 363.0,356.0 356.0,363.0 349.0,356.0" fill="url(#gold)"/>
+
+	<rect x="124" y="116" width="168" height="206" rx="6" fill="#000" opacity="0.55" filter="url(#shadow)"/>
+	<rect x="140" y="118" width="146" height="190" rx="6" fill="#0f1b2c" stroke="#2a180c" stroke-width="1.5"/>
+	<polygon points="262.0,106.0 282.0,120.0 282.0,302.0 262.0,290.0" fill="url(#pagesRight)"/>
+	<polygon points="122.0,290.0 262.0,290.0 282.0,302.0 140.0,302.0" fill="url(#pagesBottom)"/>
+	<g stroke="#8a5a1c" stroke-opacity="0.55" stroke-width="1"><line x1="268.4" y1="112.4" x2="268.4" y2="294.4"/><line x1="271.8" y1="114.8" x2="271.8" y2="296.8"/><line x1="275.2" y1="117.2" x2="275.2" y2="299.2"/><line x1="278.6" y1="119.6" x2="278.6" y2="301.6"/><line x1="282.0" y1="122.0" x2="282.0" y2="304.0"/></g>
+	<rect x="116" y="100" width="146" height="190" rx="6" fill="url(#cover)" stroke="#2a180c" stroke-width="1.5"/>
+	<rect x="128" y="112" width="122" height="166" rx="3" fill="none" stroke="url(#gold)" stroke-width="2.5"/>
+	<polygon points="116.0,100.0 142.0,100.0 116.0,126.0" fill="url(#gold)" stroke="#5a3a1e" stroke-width="0.8"/><polygon points="262.0,100.0 236.0,100.0 262.0,126.0" fill="url(#gold)" stroke="#5a3a1e" stroke-width="0.8"/><polygon points="116.0,290.0 142.0,290.0 116.0,264.0" fill="url(#gold)" stroke="#5a3a1e" stroke-width="0.8"/><polygon points="262.0,290.0 236.0,290.0 262.0,264.0" fill="url(#gold)" stroke="#5a3a1e" stroke-width="0.8"/>
+	<polygon points="189.0,161.0 211.0,195.0 189.0,229.0 167.0,195.0" fill="none" stroke="url(#gold)" stroke-width="3"/><polygon points="189.0,177.0 200.0,195.0 189.0,213.0 178.0,195.0" fill="url(#gold)"/>
+	<polygon points="285.0,136.0 287.2,147.8 299.0,150.0 287.2,152.2 285.0,164.0 282.8,152.2 271.0,150.0 282.8,147.8" fill="#fffbe6"/><polygon points="214.0,299.0 215.6,307.4 224.0,309.0 215.6,310.6 214.0,319.0 212.4,310.6 204.0,309.0 212.4,307.4" fill="#fffbe6"/><polygon points="288.0,254.0 289.2,260.8 296.0,262.0 289.2,263.2 288.0,270.0 286.8,263.2 280.0,262.0 286.8,260.8" fill="#fffbe6"/>
+
+</svg>

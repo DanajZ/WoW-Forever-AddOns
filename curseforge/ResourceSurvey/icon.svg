@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+<defs>
+	<radialGradient id="leather" cx="50%" cy="42%" r="72%">
+		<stop offset="0" stop-color="#4b2d1b"/>
+		<stop offset="0.6" stop-color="#2c1a10"/>
+		<stop offset="1" stop-color="#140b06"/>
+	</radialGradient>
+	<radialGradient id="vignette" cx="50%" cy="50%" r="70%">
+		<stop offset="0.6" stop-color="#000" stop-opacity="0"/>
+		<stop offset="1" stop-color="#000" stop-opacity="0.55"/>
+	</radialGradient>
+	<filter id="grain" x="0" y="0" width="400" height="400" filterUnits="userSpaceOnUse">
+		<feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="3" seed="7"/>
+		<feColorMatrix values="0 0 0 0 0.08  0 0 0 0 0.04  0 0 0 0 0.02  0.9 0 0 0 -0.32"/>
+	</filter>
+	<filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+		<feGaussianBlur stdDeviation="7"/>
+	</filter>
+	<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#fbe7a6"/>
+		<stop offset="0.45" stop-color="#d9a945"/>
+		<stop offset="1" stop-color="#8a5a1c"/>
+	</linearGradient>
+	<linearGradient id="goldSide" x1="0" y1="0" x2="1" y2="0">
+		<stop offset="0" stop-color="#8a5a1c"/>
+		<stop offset="0.5" stop-color="#f4d888"/>
+		<stop offset="1" stop-color="#8a5a1c"/>
+	</linearGradient>
+	<radialGradient id="parchment" cx="45%" cy="40%" r="65%">
+		<stop offset="0" stop-color="#f6e9c6"/>
+		<stop offset="0.65" stop-color="#dcc28c"/>
+		<stop offset="1" stop-color="#b8955a"/>
+	</radialGradient>
+
+	<radialGradient id="lens" cx="40%" cy="35%" r="70%">
+		<stop offset="0" stop-color="#f3e7c4"/>
+		<stop offset="1" stop-color="#c4a56a"/>
+	</radialGradient>
+	<linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
+		<stop offset="0" stop-color="#7cb552"/><stop offset="1" stop-color="#355e22"/>
+	</linearGradient>
+	<linearGradient id="handleWood" x1="0" y1="0" x2="1" y2="0">
+		<stop offset="0" stop-color="#2a180c"/><stop offset="0.45" stop-color="#7a5232"/><stop offset="1" stop-color="#2a180c"/>
+	</linearGradient>
+	<clipPath id="lensClip"><circle cx="178" cy="176" r="78"/></clipPath>
+</defs>
+
+	<rect width="400" height="400" fill="url(#leather)"/>
+	<rect width="400" height="400" fill="#000" filter="url(#grain)"/>
+	<rect width="400" height="400" fill="url(#vignette)"/>
+<g transform="translate(200.0 200.0) scale(1.3521) translate(-196.25 -192.00)">
+	<g transform="translate(200.0 200.0) scale(1.12) translate(-207 -209)">
+	<g transform="translate(236 234) rotate(-45)">
+		<rect x="-12" y="4" width="24" height="98" rx="10" fill="#000" opacity="0.5" filter="url(#shadow)"/>
+		<rect x="-12" y="0" width="24" height="100" rx="10" fill="url(#handleWood)" stroke="#2a180c" stroke-width="1.5"/>
+		<rect x="-14" y="0" width="28" height="18" rx="3" fill="url(#goldSide)" stroke="#5a3a1e" stroke-width="1"/>
+		<rect x="-13" y="88" width="26" height="12" rx="5" fill="url(#goldSide)" stroke="#5a3a1e" stroke-width="1"/>
+	</g>
+	<circle cx="178" cy="183" r="86" fill="#000" opacity="0.55" filter="url(#shadow)"/>
+	<g clip-path="url(#lensClip)">
+		<circle cx="178" cy="176" r="78" fill="url(#lens)"/>
+		<path d="M160,250 C158,210 166,180 160,136" fill="none" stroke="#355e22" stroke-width="4" stroke-linecap="round"/>
+		<ellipse cx="144" cy="214" rx="17" ry="7" transform="rotate(-30 144 214)" fill="url(#leaf)" stroke="#24401a" stroke-width="1"/><ellipse cx="176" cy="196" rx="17" ry="7" transform="rotate(30 176 196)" fill="url(#leaf)" stroke="#24401a" stroke-width="1"/><ellipse cx="146" cy="176" rx="15" ry="6" transform="rotate(-35 146 176)" fill="url(#leaf)" stroke="#24401a" stroke-width="1"/><ellipse cx="174" cy="160" rx="13" ry="5.5" transform="rotate(35 174 160)" fill="url(#leaf)" stroke="#24401a" stroke-width="1"/>
+		<circle cx="160.0" cy="120.0" r="7" fill="#f6efe2" stroke="#b9a58a" stroke-width="0.8"/><circle cx="167.6" cy="125.5" r="7" fill="#f6efe2" stroke="#b9a58a" stroke-width="0.8"/><circle cx="164.7" cy="134.5" r="7" fill="#f6efe2" stroke="#b9a58a" stroke-width="0.8"/><circle cx="155.3" cy="134.5" r="7" fill="#f6efe2" stroke="#b9a58a" stroke-width="0.8"/><circle cx="152.4" cy="125.5" r="7" fill="#f6efe2" stroke="#b9a58a" stroke-width="0.8"/>
+		<circle cx="160" cy="128" r="5" fill="#f2c94c"/>
+		<polygon points="206,214 232,206 246,226 236,246 210,244 200,230" fill="#5d6a75" stroke="#2c343b" stroke-width="1.2"/><polygon points="206,214 232,206 224,226 200,230" fill="#9aa8b3"/><polygon points="224,226 246,226 236,246" fill="#46515b"/><circle cx="214" cy="232" r="3" fill="#f4d888"/><circle cx="228" cy="218" r="2.2" fill="#f4d888"/><circle cx="234" cy="236" r="2" fill="#f4d888"/>
+		<path d="M122,150 A62,62 0 0 1 166,112" fill="none" stroke="#fff" stroke-opacity="0.45" stroke-width="6" stroke-linecap="round"/>
+	</g>
+	<circle cx="178" cy="176" r="78" fill="none" stroke="url(#gold)" stroke-width="14"/>
+	<circle cx="178" cy="176" r="71" fill="none" stroke="#2a180c" stroke-opacity="0.6" stroke-width="2"/>
+	</g>
+</g>
+</svg>

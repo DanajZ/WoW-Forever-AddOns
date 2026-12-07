@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+<defs>
+	<radialGradient id="leather" cx="50%" cy="42%" r="72%">
+		<stop offset="0" stop-color="#4b2d1b"/>
+		<stop offset="0.6" stop-color="#2c1a10"/>
+		<stop offset="1" stop-color="#140b06"/>
+	</radialGradient>
+	<radialGradient id="vignette" cx="50%" cy="50%" r="70%">
+		<stop offset="0.6" stop-color="#000" stop-opacity="0"/>
+		<stop offset="1" stop-color="#000" stop-opacity="0.55"/>
+	</radialGradient>
+	<filter id="grain" x="0" y="0" width="400" height="400" filterUnits="userSpaceOnUse">
+		<feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="3" seed="7"/>
+		<feColorMatrix values="0 0 0 0 0.08  0 0 0 0 0.04  0 0 0 0 0.02  0.9 0 0 0 -0.32"/>
+	</filter>
+	<filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+		<feGaussianBlur stdDeviation="7"/>
+	</filter>
+	<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#fbe7a6"/>
+		<stop offset="0.45" stop-color="#d9a945"/>
+		<stop offset="1" stop-color="#8a5a1c"/>
+	</linearGradient>
+	<linearGradient id="goldSide" x1="0" y1="0" x2="1" y2="0">
+		<stop offset="0" stop-color="#8a5a1c"/>
+		<stop offset="0.5" stop-color="#f4d888"/>
+		<stop offset="1" stop-color="#8a5a1c"/>
+	</linearGradient>
+	<radialGradient id="parchment" cx="45%" cy="40%" r="65%">
+		<stop offset="0" stop-color="#f6e9c6"/>
+		<stop offset="0.65" stop-color="#dcc28c"/>
+		<stop offset="1" stop-color="#b8955a"/>
+	</radialGradient>
+
+	<linearGradient id="spineBrown" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#7a4a24"/><stop offset="1" stop-color="#3f2410"/>
+	</linearGradient>
+	<linearGradient id="spineRed" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#8e2a1c"/><stop offset="1" stop-color="#4f0f09"/>
+	</linearGradient>
+	<linearGradient id="spineBlue" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#2f5279"/><stop offset="1" stop-color="#14243a"/>
+	</linearGradient>
+</defs>
+
+	<rect width="400" height="400" fill="url(#leather)"/>
+	<rect width="400" height="400" fill="#000" filter="url(#grain)"/>
+	<rect width="400" height="400" fill="url(#vignette)"/>
+	<rect x="12" y="12" width="376" height="376" rx="30" fill="none" stroke="url(#gold)" stroke-width="7"/>
+	<rect x="27" y="27" width="346" height="346" rx="20" fill="none" stroke="#d9a945" stroke-opacity="0.5" stroke-width="1.5"/>
+	<polygon points="44.0,37.0 51.0,44.0 44.0,51.0 37.0,44.0" fill="url(#gold)"/><polygon points="356.0,37.0 363.0,44.0 356.0,51.0 349.0,44.0" fill="url(#gold)"/><polygon points="44.0,349.0 51.0,356.0 44.0,363.0 37.0,356.0" fill="url(#gold)"/><polygon points="356.0,349.0 363.0,356.0 356.0,363.0 349.0,356.0" fill="url(#gold)"/>
+
+	<rect x="100" y="214" width="200" height="100" rx="8" fill="#000" opacity="0.55" filter="url(#shadow)"/>
+	<rect x="106" y="270" width="188" height="36" rx="5" fill="url(#spineBrown)" stroke="#2a180c" stroke-width="1.5"/><rect x="120" y="273" width="4" height="30" fill="url(#gold)"/><rect x="128" y="273" width="4" height="30" fill="url(#gold)"/><rect x="268" y="273" width="4" height="30" fill="url(#gold)"/><rect x="276" y="273" width="4" height="30" fill="url(#gold)"/><rect x="178.0" y="282.0" width="44" height="12" rx="2" fill="url(#parchment)" stroke="#5a3a1e" stroke-width="1"/>
+	<rect x="120" y="236" width="166" height="34" rx="5" fill="url(#spineRed)" stroke="#2a180c" stroke-width="1.5"/><rect x="134" y="239" width="4" height="28" fill="url(#gold)"/><rect x="142" y="239" width="4" height="28" fill="url(#gold)"/><rect x="260" y="239" width="4" height="28" fill="url(#gold)"/><rect x="268" y="239" width="4" height="28" fill="url(#gold)"/><rect x="181.0" y="247.0" width="44" height="12" rx="2" fill="url(#parchment)" stroke="#5a3a1e" stroke-width="1"/>
+	<rect x="100" y="204" width="182" height="32" rx="5" fill="url(#spineBlue)" stroke="#2a180c" stroke-width="1.5"/><rect x="114" y="207" width="4" height="26" fill="url(#gold)"/><rect x="122" y="207" width="4" height="26" fill="url(#gold)"/><rect x="256" y="207" width="4" height="26" fill="url(#gold)"/><rect x="264" y="207" width="4" height="26" fill="url(#gold)"/><rect x="169.0" y="214.0" width="44" height="12" rx="2" fill="url(#parchment)" stroke="#5a3a1e" stroke-width="1"/>
+	
+	<circle cx="200.0" cy="142.2" r="69.6" fill="#000" opacity="0.55" filter="url(#shadow)"/>
+	<circle cx="200.0" cy="138" r="67.8" fill="url(#parchment)" stroke="url(#gold)" stroke-width="3.6"/>
+	<circle cx="200.0" cy="138" r="60.0" fill="none" stroke="#5a3a1e" stroke-width="0.90"/>
+	<g stroke="#5a3a1e" stroke-width="0.78"><line x1="200.0" y1="78.0" x2="200.0" y2="87.6"/><line x1="205.2" y1="78.2" x2="204.9" y2="81.8"/><line x1="210.4" y1="78.9" x2="209.4" y2="84.8"/><line x1="215.5" y1="80.0" x2="214.6" y2="83.5"/><line x1="220.5" y1="81.6" x2="218.5" y2="87.3"/><line x1="225.4" y1="83.6" x2="223.8" y2="86.9"/><line x1="230.0" y1="86.0" x2="227.0" y2="91.2"/><line x1="234.4" y1="88.9" x2="232.3" y2="91.8"/><line x1="238.6" y1="92.0" x2="234.7" y2="96.6"/><line x1="242.4" y1="95.6" x2="235.6" y2="102.4"/><line x1="246.0" y1="99.4" x2="241.4" y2="103.3"/><line x1="249.1" y1="103.6" x2="246.2" y2="105.7"/><line x1="252.0" y1="108.0" x2="246.8" y2="111.0"/><line x1="254.4" y1="112.6" x2="251.1" y2="114.2"/><line x1="256.4" y1="117.5" x2="250.7" y2="119.5"/><line x1="258.0" y1="122.5" x2="254.5" y2="123.4"/><line x1="259.1" y1="127.6" x2="253.2" y2="128.6"/><line x1="259.8" y1="132.8" x2="256.2" y2="133.1"/><line x1="260.0" y1="138.0" x2="250.4" y2="138.0"/><line x1="259.8" y1="143.2" x2="256.2" y2="142.9"/><line x1="259.1" y1="148.4" x2="253.2" y2="147.4"/><line x1="258.0" y1="153.5" x2="254.5" y2="152.6"/><line x1="256.4" y1="158.5" x2="250.7" y2="156.5"/><line x1="254.4" y1="163.4" x2="251.1" y2="161.8"/><line x1="252.0" y1="168.0" x2="246.8" y2="165.0"/><line x1="249.1" y1="172.4" x2="246.2" y2="170.3"/><line x1="246.0" y1="176.6" x2="241.4" y2="172.7"/><line x1="242.4" y1="180.4" x2="235.6" y2="173.6"/><line x1="238.6" y1="184.0" x2="234.7" y2="179.4"/><line x1="234.4" y1="187.1" x2="232.3" y2="184.2"/><line x1="230.0" y1="190.0" x2="227.0" y2="184.8"/><line x1="225.4" y1="192.4" x2="223.8" y2="189.1"/><line x1="220.5" y1="194.4" x2="218.5" y2="188.7"/><line x1="215.5" y1="196.0" x2="214.6" y2="192.5"/><line x1="210.4" y1="197.1" x2="209.4" y2="191.2"/><line x1="205.2" y1="197.8" x2="204.9" y2="194.2"/><line x1="200.0" y1="198.0" x2="200.0" y2="188.4"/><line x1="194.8" y1="197.8" x2="195.1" y2="194.2"/><line x1="189.6" y1="197.1" x2="190.6" y2="191.2"/><line x1="184.5" y1="196.0" x2="185.4" y2="192.5"/><line x1="179.5" y1="194.4" x2="181.5" y2="188.7"/><line x1="174.6" y1="192.4" x2="176.2" y2="189.1"/><line x1="170.0" y1="190.0" x2="173.0" y2="184.8"/><line x1="165.6" y1="187.1" x2="167.7" y2="184.2"/><line x1="161.4" y1="184.0" x2="165.3" y2="179.4"/><line x1="157.6" y1="180.4" x2="164.4" y2="173.6"/><line x1="154.0" y1="176.6" x2="158.6" y2="172.7"/><line x1="150.9" y1="172.4" x2="153.8" y2="170.3"/><line x1="148.0" y1="168.0" x2="153.2" y2="165.0"/><line x1="145.6" y1="163.4" x2="148.9" y2="161.8"/><line x1="143.6" y1="158.5" x2="149.3" y2="156.5"/><line x1="142.0" y1="153.5" x2="145.5" y2="152.6"/><line x1="140.9" y1="148.4" x2="146.8" y2="147.4"/><line x1="140.2" y1="143.2" x2="143.8" y2="142.9"/><line x1="140.0" y1="138.0" x2="149.6" y2="138.0"/><line x1="140.2" y1="132.8" x2="143.8" y2="133.1"/><line x1="140.9" y1="127.6" x2="146.8" y2="128.6"/><line x1="142.0" y1="122.5" x2="145.5" y2="123.4"/><line x1="143.6" y1="117.5" x2="149.3" y2="119.5"/><line x1="145.6" y1="112.6" x2="148.9" y2="114.2"/><line x1="148.0" y1="108.0" x2="153.2" y2="111.0"/><line x1="150.9" y1="103.6" x2="153.8" y2="105.7"/><line x1="154.0" y1="99.4" x2="158.6" y2="103.3"/><line x1="157.6" y1="95.6" x2="164.4" y2="102.4"/><line x1="161.4" y1="92.0" x2="165.3" y2="96.6"/><line x1="165.6" y1="88.9" x2="167.7" y2="91.8"/><line x1="170.0" y1="86.0" x2="173.0" y2="91.2"/><line x1="174.6" y1="83.6" x2="176.2" y2="86.9"/><line x1="179.5" y1="81.6" x2="181.5" y2="87.3"/><line x1="184.5" y1="80.0" x2="185.4" y2="83.5"/><line x1="189.6" y1="78.9" x2="190.6" y2="84.8"/><line x1="194.8" y1="78.2" x2="195.1" y2="81.8"/></g>
+	<g stroke="#2a180c" stroke-width="0.60" stroke-linejoin="round"><polygon points="225.5,112.5 200.0,131.4 200.0,138.0" fill="#b08544"/><polygon points="225.5,112.5 206.6,138.0 200.0,138.0" fill="#5a3a1e"/><polygon points="225.5,163.5 206.6,138.0 200.0,138.0" fill="#b08544"/><polygon points="225.5,163.5 200.0,144.6 200.0,138.0" fill="#5a3a1e"/><polygon points="174.5,163.5 200.0,144.6 200.0,138.0" fill="#b08544"/><polygon points="174.5,163.5 193.4,138.0 200.0,138.0" fill="#5a3a1e"/><polygon points="174.5,112.5 193.4,138.0 200.0,138.0" fill="#b08544"/><polygon points="174.5,112.5 200.0,131.4 200.0,138.0" fill="#5a3a1e"/><polygon points="257.6,138.0 208.1,129.9 200.0,138.0" fill="#d4a24a"/><polygon points="257.6,138.0 208.1,146.1 200.0,138.0" fill="#2a180c"/><polygon points="200.0,195.6 208.1,146.1 200.0,138.0" fill="#d4a24a"/><polygon points="200.0,195.6 191.9,146.1 200.0,138.0" fill="#2a180c"/><polygon points="142.4,138.0 191.9,146.1 200.0,138.0" fill="#d4a24a"/><polygon points="142.4,138.0 191.9,129.9 200.0,138.0" fill="#2a180c"/><polygon points="200.0,80.4 191.9,129.9 200.0,138.0" fill="#d9503a"/><polygon points="200.0,80.4 208.1,129.9 200.0,138.0" fill="#8e2216"/></g>
+	<circle cx="200.0" cy="138" r="5.4" fill="url(#gold)" stroke="#2a180c" stroke-width="0.90"/>
+
+
+</svg>

@@ -1,6 +1,6 @@
-"""Forever's own game tables for ForeverDB (DB2 exports on wago.tools, downloaded by gamefiles.py).
+"""Forever's own game tables for WorldGazetteer (DB2 exports on wago.tools, downloaded by gamefiles.py).
 
-Stores the columns ForeverDB needs, one JSON row per entry, in wow_table(tbl, id, data).
+Stores the columns WorldGazetteer needs, one JSON row per entry, in wow_table(tbl, id, data).
 Only non-empty values are kept; numbers are ints or floats, text stays text.
 Game data is Blizzard's (read from the public client), not under any open licence.
 """

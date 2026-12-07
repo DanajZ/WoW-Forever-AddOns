@@ -7,7 +7,7 @@ QUESTS[questID] = {
 	                         can go.
 	"end":    [(kind, id)],  who ends it, the same way.
 	"inside": areaID,        it starts and ends inside this instance (its zone id, e.g. 1584 Blackrock
-	                         Depths), even when the NPC also has spawns outside. QuestPlanner then makes the
+	                         Depths), even when the NPC also has spawns outside. QuestCartography then makes the
 	                         pickup and turn-in part of that dungeon's run.
 	"why":    text,          where the fix comes from (in-game check, a site, an addon), required.
 }

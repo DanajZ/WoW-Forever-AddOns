@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Spell Vigil
+## Notes: Puts a moving border (like pet autocast) on your action bar buttons when a buff spell is ready and the buff is missing: Soulstone, Demon Armor, or any buff you add.
+## Author: Danaj
+## Version: @project-version@
+## SavedVariables: SpellVigilDB
+## IconTexture: Interface\AddOns\SpellVigil\Media\Icon
+
+Data.lua
+Glow.lua
+Core.lua
+Settings.lua
+Editor.lua
