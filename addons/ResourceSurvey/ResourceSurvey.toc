@@ -1,0 +1,24 @@
+## Interface: 16001
+## Title: Resource Survey
+## Notes: Where to farm an item or a recipe's reagents: zones ranked by spawns, your level and drop rates (Forever rates from Everloot and your own loot, Classic rates as fallback).
+## Author: Danaj
+## Version: @project-version@
+## SavedVariables: ResourceSurveyDB
+## Dependencies: WorldGazetteer
+## OptionalDeps: QuestieDB, Auctionator
+## IconTexture: Interface\AddOns\ResourceSurvey\Media\Icon
+
+Data\Drops.lua
+Core.lua
+DB.lua
+Sources.lua
+Planner.lua
+Recorder.lua
+UI.lua
+Plans.lua
+MapPanel.lua
+MapOverlay.lua
+Markers.lua
+Options.lua
+WorldGazetteer.lua
+Professions.lua

@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Inventory Seal
+## Notes: Mark items as favorites (Alt+click in your bags or bank, or a click/key of your choice). Favorites can't be sold, put on the auction house or deleted, but can still go in the bank.
+## Author: Danaj
+## Version: @project-version@
+## SavedVariables: InventorySealDB
+## IconTexture: Interface\AddOns\InventorySeal\Media\Icon
+
+Core.lua
+Protect.lua
+Bags.lua
+Auctionator.lua
+Options.lua

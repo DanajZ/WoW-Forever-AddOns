@@ -1,0 +1,24 @@
+## Interface: 16001
+## Title: Quest Cartography
+## Notes: A route through any quests, in your log or not yet seen: pickups, objectives and turn-ins in the fastest order, using flight paths, boats and zeppelins. Off until you enable it: /qcart enable
+## Author: Danaj
+## Version: @project-version@
+## Dependencies: WorldGazetteer
+## SavedVariables: QuestCartographyDB
+## SavedVariablesPerCharacter: QuestCartographyCharDB
+## IconTexture: Interface\AddOns\QuestCartography\Media\Icon
+
+Data\Transports.lua
+Data\Dungeons.lua
+Data\Crossings.lua
+Core.lua
+Travel.lua
+Places.lua
+Quests.lua
+Route.lua
+Plan.lua
+Tracker.lua
+MapOverlay.lua
+Window.lua
+WorldGazetteer.lua
+Options.lua

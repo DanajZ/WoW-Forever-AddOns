@@ -1,6 +1,6 @@
 """Minimal CBOR (RFC 8949) encoder and decoder, standard library only.
 
-The client decodes ForeverDB records with C_EncodingUtil.DeserializeCBOR, so the encoder only
+The client decodes WorldGazetteer records with C_EncodingUtil.DeserializeCBOR, so the encoder only
 emits what that needs: unsigned/negative ints, floats (float64), text strings, byte strings,
 arrays, maps, true/false/null. The decoder also accepts half/single floats, tags (ignored) and
 indefinite-length items, so it can read other producers' data (QuestieDB's records).

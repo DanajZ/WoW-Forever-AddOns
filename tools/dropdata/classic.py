@@ -38,7 +38,7 @@ LOOT_TABLES = (
 	"fishing_loot_template", "disenchant_loot_template",
 )
 OTHER_TABLES = ("creature_template", "gameobject_template", "item_template", "creature", "gameobject", "db_version")
-# ForeverDB: quests, vendors, trainers, spawn coordinates, kill reputation
+# WorldGazetteer: quests, vendors, trainers, spawn coordinates, kill reputation
 WORLD_TABLES = (
 	"quest_template", "creature_questrelation", "creature_involvedrelation", "gameobject_questrelation",
 	"gameobject_involvedrelation", "npc_vendor", "npc_vendor_template", "npc_trainer", "npc_trainer_template",
@@ -233,7 +233,7 @@ def _Text(value):
 
 
 def _World(tables, templateRows):
-	"""ForeverDB rows: creature extras, quests, quest givers/enders, vendors, trainers, kill reputation."""
+	"""WorldGazetteer rows: creature extras, quests, quest givers/enders, vendors, trainers, kill reputation."""
 	cols, rows = templateRows
 	idx = {key: cols.index(col) for key, col in CREATURE_EXT.items()}
 	iE = cols.index("Entry")

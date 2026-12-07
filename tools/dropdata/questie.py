@@ -1,4 +1,4 @@
-"""QuestieDB's Forever data, decoded from the installed addon (read-only) for ForeverDB.
+"""QuestieDB's Forever data, decoded from the installed addon (read-only) for WorldGazetteer.
 
 QuestieDB (GPL-3.0, Questie contributors) ships its database as TOC metadata in
 $WOW_ADDONS/QuestieDB/QuestieDB_Forever.toc ("baked mode", see its src/read/baked.lua):

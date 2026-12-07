@@ -1,8 +1,8 @@
 # dropdata
 
-Builds the data for FarmPlanner (`addons/FarmPlanner/Data/Drops.lua`: reagent sources and recipes; its mob & drop database is ForeverDB now) and ForeverDB
-(`addons/ForeverDB_Data/ForeverDB_Data.toc`, `addons/ForeverDB/Data/Rates.lua`), and ForeverUI's world map NPC icons and library books
-(`addons/ForeverUI/Data/MapNPCs.lua`, `addons/ForeverUI/Data/LibraryBooks.lua`, written with ForeverDB's data from the same sources).
+Builds the data for ResourceSurvey (`addons/ResourceSurvey/Data/Drops.lua`: reagent sources and recipes; its mob & drop database is WorldGazetteer now) and WorldGazetteer
+(`addons/WorldGazetteer_Data/WorldGazetteer_Data.toc`, `addons/WorldGazetteer/Data/Rates.lua`), and GiltEdge's world map NPC icons and library books
+(`addons/GiltEdge/Data/MapNPCs.lua`, `addons/GiltEdge/Data/LibraryBooks.lua`, written with WorldGazetteer's data from the same sources).
 Python 3.10+, standard library only. Data is kept in a local SQLite file (`drops.sqlite`, git-ignored).
 
 ## Sources
@@ -15,7 +15,7 @@ Python 3.10+, standard library only. Data is kept in a local SQLite file (`drops
 
 | [QuestieDB](https://github.com/Questie/QuestieDB) Forever build, read from the installed addon in `$WOW_ADDONS/QuestieDB` (read-only) | Forever-only NPCs, objects, items and quests, corrected quest givers/enders, curated spawn points. GPL-3.0. | with the daily check | `X-BUILD-COMMIT` plus the TOC's size and time. Skipped when QuestieDB isn't installed. |
 
-For ForeverDB the CMaNGOS import also keeps quests (text, objectives, rewards), quest givers/enders, vendors, trainers
+For WorldGazetteer the CMaNGOS import also keeps quests (text, objectives, rewards), quest givers/enders, vendors, trainers
 (teaching spells resolved to the spell learned), spawn coordinates, kill reputation and disenchanting; the game files
 add items, spells, zones/maps, factions and races (`world.py`).
 
@@ -31,12 +31,12 @@ python tools\dropdata\dropdata.py watch      # repeat on a schedule until Ctrl+C
 python tools\dropdata\dropdata.py watch --deploy   # ...and deploy each addon whose data changed (also works with update/build)
 python tools\dropdata\dropdata.py status     # counts, data dates, last runs
 python tools\dropdata\dropdata.py build --scope all   # export every item, not just reagents
-python tools\dropdata\dropdata.py build --target foreverdb   # only ForeverDB's files
-python tools\dropdata\dropdata.py verify    # decode ForeverDB records back and check them
+python tools\dropdata\dropdata.py build --target worldgazetteer   # only WorldGazetteer's files
+python tools\dropdata\dropdata.py verify    # decode WorldGazetteer records back and check them
 python tools\dropdata\dropdata.py missing   # quests no source gives a starter, for triage
 ```
 
-`verify` also reports how QuestPlanner can place every quest objective: at a camp, inside an instance, at a
+`verify` also reports how QuestCartography can place every quest objective: at a camp, inside an instance, at a
 vendor, through the quest that rewards the item, or only as a fallback (the quest's dungeon run, a "location
 unknown" step at the quest giver, or a note). The fallback lines are the data gaps worth closing.
 
@@ -46,12 +46,12 @@ unknown" step at the quest giver, or a note). The fallback lines are the data ga
 on a hidden ledge inside Blackrock Depths and is in no database. Each entry says where its facts come from.
 A starter or ender from it is used only while every source lacks one. When QuestieDB or CMaNGOS gains the
 data, the build prints that the entry is no longer needed, and the source's data wins. `inside` marks a
-quest set inside an instance, so QuestPlanner routes its pickup and turn-in as part of that dungeon's run.
+quest set inside an instance, so QuestCartography routes its pickup and turn-in as part of that dungeon's run.
 Find candidates with `missing`. Keep the file short: a fix that keeps coming back belongs in the pipeline.
 
-ForeverDB's TOC is rebuilt only when CMaNGOS, the game files or QuestieDB changed (or with `--force`); an
+WorldGazetteer's TOC is rebuilt only when CMaNGOS, the game files or QuestieDB changed (or with `--force`); an
 Everloot-only change rewrites just `Rates.lua`. Output is deterministic, so an unchanged rebuild leaves git clean.
-The format (base64 + zlib + CBOR records in TOC metadata) is documented at the top of `foreverdb.py` and `metastore.py`.
+The format (base64 + zlib + CBOR records in TOC metadata) is documented at the top of `worldgazetteer.py` and `metastore.py`.
 
 Options: `--force` (skip change detection), `--min-chance 0.2` (percent), `--max-sources 100`,
 `--interval 1800` / `--classic-interval 86400` (watch), `--db`, `--cache`, `--out`.
@@ -61,8 +61,8 @@ Without it the API allows 500 rows per page and 30 requests per hour, which is s
 Never commit the key.
 
 After a rebuild, deploy the addon and `/reload` in game, or pass `--deploy` to have the tool run
-`scripts\Deploy-Addon.ps1` for each addon whose data file actually changed (FarmPlanner, ForeverDB, ForeverDB_Data,
-ForeverUI). A failed deploy is printed and `watch` keeps running. A new `ForeverDB_Data.toc` needs a client restart, not just `/reload`.
+`scripts\Deploy-Addon.ps1` for each addon whose data file actually changed (ResourceSurvey, WorldGazetteer, WorldGazetteer_Data,
+GiltEdge). A failed deploy is printed and `watch` keeps running. A new `WorldGazetteer_Data.toc` needs a client restart, not just `/reload`.
 
 ## Files
 
@@ -70,12 +70,12 @@ ForeverUI). A failed deploy is printed and `watch` keeps running. A new `Forever
 - `classic.py`: CMaNGOS dump parser and loot resolver
 - `everloot.py`: Everloot puller and name linking
 - `gamefiles.py`: recipes and item conversions from Forever's game tables
-- `export.py`: FarmPlanner's Lua writer (the packed format is documented at the top)
-- `foreverdb.py`: ForeverDB exporter (record and index formats documented at the top)
-- `mapnpcs.py`: ForeverUI's world map NPC icons (town NPCs with a service and their map points)
-- `librarybooks.py`: ForeverUI's library books (each book's object position, its quest and the librarians it goes to)
+- `export.py`: ResourceSurvey's Lua writer (the packed format is documented at the top)
+- `worldgazetteer.py`: WorldGazetteer exporter (record and index formats documented at the top)
+- `mapnpcs.py`: GiltEdge's world map NPC icons (town NPCs with a service and their map points)
+- `librarybooks.py`: GiltEdge's library books (each book's object position, its quest and the librarians it goes to)
 - `metastore.py`, `cbor.py`: TOC metadata store writer/reader, CBOR codec
-- `world.py`: Forever game tables for ForeverDB (items, spells, zones, factions)
+- `world.py`: Forever game tables for WorldGazetteer (items, spells, zones, factions)
 - `questie.py`: QuestieDB Forever decoder
 - `overrides.py`: hand-made fixes for quests no source covers
 - `db.py`: schema and run log

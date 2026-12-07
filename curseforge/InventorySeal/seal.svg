@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+<defs>
+	<radialGradient id="leather" cx="50%" cy="42%" r="72%">
+		<stop offset="0" stop-color="#4b2d1b"/>
+		<stop offset="0.6" stop-color="#2c1a10"/>
+		<stop offset="1" stop-color="#140b06"/>
+	</radialGradient>
+	<radialGradient id="vignette" cx="50%" cy="50%" r="70%">
+		<stop offset="0.6" stop-color="#000" stop-opacity="0"/>
+		<stop offset="1" stop-color="#000" stop-opacity="0.55"/>
+	</radialGradient>
+	<filter id="grain" x="0" y="0" width="400" height="400" filterUnits="userSpaceOnUse">
+		<feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="3" seed="7"/>
+		<feColorMatrix values="0 0 0 0 0.08  0 0 0 0 0.04  0 0 0 0 0.02  0.9 0 0 0 -0.32"/>
+	</filter>
+	<filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+		<feGaussianBlur stdDeviation="7"/>
+	</filter>
+	<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#fbe7a6"/>
+		<stop offset="0.45" stop-color="#d9a945"/>
+		<stop offset="1" stop-color="#8a5a1c"/>
+	</linearGradient>
+	<linearGradient id="goldSide" x1="0" y1="0" x2="1" y2="0">
+		<stop offset="0" stop-color="#8a5a1c"/>
+		<stop offset="0.5" stop-color="#f4d888"/>
+		<stop offset="1" stop-color="#8a5a1c"/>
+	</linearGradient>
+	<radialGradient id="parchment" cx="45%" cy="40%" r="65%">
+		<stop offset="0" stop-color="#f6e9c6"/>
+		<stop offset="0.65" stop-color="#dcc28c"/>
+		<stop offset="1" stop-color="#b8955a"/>
+	</radialGradient>
+
+	<radialGradient id="markWax" cx="38%" cy="32%" r="75%">
+		<stop offset="0" stop-color="#f0644e"/>
+		<stop offset="0.55" stop-color="#b8231a"/>
+		<stop offset="1" stop-color="#6e0f09"/>
+	</radialGradient>
+</defs>
+
+	<polygon points="200.0,44.4 206.8,43.3 213.7,43.7 220.4,45.4 226.8,47.9 233.1,50.7 239.2,53.5 245.4,56.1 251.6,58.4 257.7,60.6 263.8,63.1 269.7,66.2 275.0,70.1 279.6,75.0 283.5,80.7 286.8,86.9 289.6,93.2 292.5,99.1 295.8,104.2 299.9,108.5 305.0,111.9 311.3,114.6 318.4,117.1 325.8,119.8 333.1,123.2 339.5,127.4 344.6,132.6 348.1,138.7 349.9,145.5 350.2,152.7 349.4,160.0 348.2,167.1 347.0,174.1 346.1,180.8 345.7,187.2 345.8,193.6 346.0,200.0 345.9,206.4 345.3,212.7 343.8,218.9 341.5,224.9 338.5,230.7 335.3,236.3 332.3,241.7 329.9,247.3 328.4,253.2 327.9,259.6 328.2,266.7 328.8,274.4 329.2,282.3 328.8,290.2 327.2,297.6 323.9,304.0 319.1,309.1 312.9,312.9 305.7,315.4 298.1,316.9 290.5,317.9 283.3,319.0 276.7,320.4 270.7,322.4 265.1,325.1 259.8,328.3 254.5,331.7 249.1,334.8 243.3,337.3 237.3,339.1 231.1,340.2 224.8,340.8 218.6,341.3 212.4,342.1 206.3,343.5 200.0,345.7 193.5,348.6 186.7,351.7 179.6,354.6 172.4,356.7 165.1,357.3 158.2,356.0 151.8,352.9 146.1,348.0 141.3,341.8 137.1,335.0 133.3,328.1 129.6,321.9 125.7,316.6 121.3,312.4 116.3,309.1 110.7,306.5 104.7,304.0 98.6,301.4 92.9,298.2 87.7,294.3 83.1,289.7 79.2,284.6 75.6,279.2 72.2,273.8 68.5,268.5 64.4,263.2 59.9,258.0 55.2,252.7 50.7,247.1 46.9,241.0 44.3,234.5 43.4,227.6 44.3,220.5 46.9,213.4 50.8,206.5 55.3,200.0 59.8,193.9 63.6,188.1 66.1,182.4 67.3,176.6 67.1,170.5 66.0,164.1 64.5,157.3 63.2,150.2 62.7,143.1 63.2,136.2 65.0,129.7 67.9,123.7 71.5,118.1 75.6,112.9 79.7,107.7 83.7,102.4 87.6,97.0 91.4,91.4 95.5,85.9 100.0,80.8 105.2,76.5 111.2,73.2 118.0,71.3 125.3,70.7 132.9,71.1 140.3,72.0 147.4,72.9 153.8,73.1 159.7,72.2 165.1,69.8 170.3,66.1 175.6,61.3 181.1,56.2 187.0,51.2 193.3,47.1" fill="url(#markWax)" stroke="#140504" stroke-width="24" stroke-linejoin="round" paint-order="stroke"/>
+	<circle cx="200.0" cy="200.0" r="98" fill="none" stroke="#3a0a06" stroke-width="30"/>
+	<circle cx="200.0" cy="200.0" r="98" fill="none" stroke="url(#gold)" stroke-width="18"/>
+	<polygon points="200.0,158.0 230.0,200.0 200.0,242.0 170.0,200.0" fill="url(#gold)" stroke="#3a0a06" stroke-width="8" stroke-linejoin="round"/>
+	<ellipse cx="148" cy="128" rx="44" ry="18" transform="rotate(-35 148 128)" fill="#fff" opacity="0.22"/>
+
+</svg>

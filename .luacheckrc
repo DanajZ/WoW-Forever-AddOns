@@ -20,60 +20,59 @@ globals = {
 	"StaticPopupDialogs",
 }
 
-files["addons/ForeverUI/"] = {
+files["addons/GiltEdge/"] = {
 	globals = {
-		"ForeverUIDB",
-		"SLASH_FOREVERUI1", "SLASH_FOREVERUI2",
-		"SLASH_FOREVERUIQMM1",
+		"GiltEdgeDB",
+		"SLASH_GILTEDGE1",
 	},
 }
 
-files["addons/ChatSweeper/"] = {
+files["addons/FadingInk/"] = {
 	globals = {
-		"ChatSweeperDB",
-		"SLASH_CHATSWEEPER1", "SLASH_CHATSWEEPER2",
+		"FadingInkDB",
+		"SLASH_FADINGINK1",
 	},
 }
 
-files["addons/BuffReminder/"] = {
+files["addons/SpellVigil/"] = {
 	globals = {
-		"BuffReminderDB",
-		"SLASH_BUFFREMINDER1", "SLASH_BUFFREMINDER2",
+		"SpellVigilDB",
+		"SLASH_SPELLVIGIL1",
 	},
 }
 
-files["addons/FarmPlanner/"] = {
+files["addons/ResourceSurvey/"] = {
 	globals = {
-		"FarmPlannerDB",
-		"SLASH_FARMPLANNER1", "SLASH_FARMPLANNER2",
+		"ResourceSurveyDB",
+		"SLASH_RESOURCESURVEY1",
 	},
 }
 
-files["addons/ForeverDB/"] = {
+files["addons/WorldGazetteer/"] = {
 	globals = {
-		"ForeverDB", "ForeverDBDB",
-		"SLASH_FOREVERDB1", "SLASH_FOREVERDB2",
+		"WorldGazetteer", "WorldGazetteerDB",
+		"SLASH_WORLDGAZETTEER1",
 	},
 }
 
-files["addons/PartyLedger/"] = {
+files["addons/FellowshipRegister/"] = {
 	globals = {
-		"PartyLedgerDB",
-		"SLASH_PARTYLEDGER1", "SLASH_PARTYLEDGER2",
+		"FellowshipRegisterDB",
+		"SLASH_FELLOWSHIPREGISTER1",
 	},
 }
 
-files["addons/FavoriteItems/"] = {
+files["addons/InventorySeal/"] = {
 	globals = {
-		"FavoriteItemsDB", "FavoriteItems",
-		"SLASH_FAVORITEITEMS1", "SLASH_FAVORITEITEMS2",
-		"BINDING_HEADER_FAVORITEITEMS", "BINDING_NAME_FAVORITEITEMS_TOGGLE",
+		"InventorySealDB", "InventorySeal",
+		"SLASH_INVENTORYSEAL1",
+		"BINDING_HEADER_INVENTORYSEAL", "BINDING_NAME_INVENTORYSEAL_TOGGLE",
 	},
 }
 
-files["addons/QuestPlanner/"] = {
+files["addons/QuestCartography/"] = {
 	globals = {
-		"QuestPlannerDB", "QuestPlannerCharDB",
-		"SLASH_QUESTPLANNER1", "SLASH_QUESTPLANNER2",
+		"QuestCartographyDB", "QuestCartographyCharDB",
+		"SLASH_QUESTCARTOGRAPHY1",
 	},
 }
