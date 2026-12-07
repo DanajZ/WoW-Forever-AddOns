@@ -21,7 +21,8 @@ local MAX_PREREQ_DEPTH = 25
 -- 5: of quests only one of which can be done (A Taste of Flame 4022 / 4023), the route keeps one.
 -- 6: a dungeon that can't be one run is split into the fewest runs; fewer stops break ties.
 -- 7: a run uses one entrance (Blackrock Depths switched between its two halfway).
-local ROUTE_VERSION = 7
+-- 8: of orders with (nearly) the same travel, tasks are done at the first visit near them.
+local ROUTE_VERSION = 8
 local notes = {}       -- [questID] = { text } from the last build: what couldn't be placed
 local state            -- PL.State() cache, dropped by PL.Invalidate()
 local legCache = {}
@@ -496,7 +497,7 @@ local function SolveVisits(visits, here)
 	for _, li in ipairs(o2) do order[#order + 1] = rest[li] end
 
 	local stats = { n = #visits, lateVisits = #rest }
-	for _, k in ipairs({ "twoOpt", "orOpt", "passes", "matrixMs", "ms", "cost", "initial" }) do
+	for _, k in ipairs({ "twoOpt", "orOpt", "pulled", "pullCost", "passes", "matrixMs", "ms", "cost", "initial" }) do
 		if s1[k] or s2[k] then stats[k] = (s1[k] or 0) + (s2[k] or 0) end
 	end
 	stats.budgetHit = s1.budgetHit or s2.budgetHit
@@ -607,9 +608,9 @@ function PL.Build(announce)
 	route.cost = 0
 	for _, saved in ipairs(route.tasks) do route.cost = route.cost + (saved.travel or 0) end
 	ns.cdb.route = route
-	ns.Log(("route: %d tasks, %d quests, %d dungeons in %d runs%s, %s -> %s, 2-opt %d, Or-opt %d, %d passes, %.0f ms%s%s"):format(#route.tasks, quests,
+	ns.Log(("route: %d tasks, %d quests, %d dungeons in %d runs%s, %s -> %s, 2-opt %d, Or-opt %d, pulled forward %d, %d passes, %.0f ms%s%s"):format(#route.tasks, quests,
 		merged, runs, ns.db.dungeonsLast and (", dungeon runs at the end (" .. (stats.lateVisits or 0) .. " visits)") or "",
-		T.TimeText(stats.initial), T.TimeText(stats.cost), stats.twoOpt or 0, stats.orOpt or 0, stats.passes or 0, stats.ms or 0,
+		T.TimeText(stats.initial), T.TimeText(stats.cost), stats.twoOpt or 0, stats.orOpt or 0, stats.pulled or 0, stats.passes or 0, stats.ms or 0,
 		stats.budgetHit and " (time budget hit)" or "", stats.cycle and " (prerequisite cycle)" or ""))
 	PL.Invalidate()
 	local s = PL.State()
@@ -751,8 +752,8 @@ function PL.Describe()
 	local st = route.stats or {}
 	out[#out + 1] = ("route: built %s (planner v%d, current v%d), %d tasks for %d quests (%d left out); travel %s, nearest neighbour gave %s"):format(
 		date("%Y-%m-%d %H:%M", route.at or 0), route.version or 1, ROUTE_VERSION, #route.tasks, route.quests or 0, route.left or 0, T.TimeText(st.cost), T.TimeText(st.initial))
-	out[#out + 1] = ("  solver: %d visits (%d dungeons in %d runs%s), 2-opt swaps %d, Or-opt moves %d, %d passes, matrix %.0f ms, total %.0f ms%s%s%s"):format(
-		st.n or 0, st.dungeonRuns or 0, st.runCount or st.dungeonRuns or 0, st.lateVisits and (", " .. st.lateVisits .. " at the end") or "", st.twoOpt or 0, st.orOpt or 0, st.passes or 0, st.matrixMs or 0, st.ms or 0, st.budgetHit and ", time budget hit" or "",
+	out[#out + 1] = ("  solver: %d visits (%d dungeons in %d runs%s), 2-opt swaps %d, Or-opt moves %d, pulled forward %d (+%.0f s), %d passes, matrix %.0f ms, total %.0f ms%s%s%s"):format(
+		st.n or 0, st.dungeonRuns or 0, st.runCount or st.dungeonRuns or 0, st.lateVisits and (", " .. st.lateVisits .. " at the end") or "", st.twoOpt or 0, st.orOpt or 0, st.pulled or 0, st.pullCost or 0, st.passes or 0, st.matrixMs or 0, st.ms or 0, st.budgetHit and ", time budget hit" or "",
 		st.cycle and ", prerequisite CYCLE" or "", st.broken and ", order BROKEN" or "")
 	local s = PL.State()
 	if s then
