@@ -31,6 +31,14 @@ local function BuildPanel()
 	sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
 	sub:SetText("Where to farm a recipe's materials, and plans with a route. Mobs, items and drops: ForeverDB.")
 
+	-- Checkboxes read their saved value here: when created, and each time the panel shows. A
+	-- checkbox's own OnShow doesn't fire reliably inside the Settings window on this client.
+	local refreshers = {}
+	local function RefreshAll()
+		for _, f in ipairs(refreshers) do f() end
+	end
+	panel:SetScript("OnShow", RefreshAll)
+
 	local y = -64
 	local function Section(text)
 		local t = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -44,7 +52,9 @@ local function BuildPanel()
 		local label = cb.Text or cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 		if not cb.Text then label:SetPoint("LEFT", cb, "RIGHT", 2, 0) end
 		label:SetText(text)
-		cb:SetScript("OnShow", function(self) self:SetChecked(ns.db[key]) end)
+		local function Refresh() cb:SetChecked(ns.db[key] and true or false) end
+		refreshers[#refreshers + 1] = Refresh
+		cb:SetScript("OnShow", Refresh)
 		cb:SetScript("OnClick", function(self)
 			ns.db[key] = self:GetChecked() and true or false
 			if onChange then ns.SafeCall("option " .. key, onChange) end
@@ -130,6 +140,7 @@ local function BuildPanel()
 	data:SetText(("Data built %s  ·  Everloot as of %s  ·  game build %s.  %s"):format(meta.generated or "?",
 		meta.everlootAsOf or "?", meta.gameBuild or "?", meta.credit or ""))
 
+	RefreshAll()
 	if Settings and Settings.RegisterCanvasLayoutCategory then
 		category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
 		Settings.RegisterAddOnCategory(category)

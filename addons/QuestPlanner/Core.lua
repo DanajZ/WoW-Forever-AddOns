@@ -22,6 +22,7 @@ local DEFAULTS = {
 	allFlightPaths = false, -- plan as if every flight path of your faction were known
 	autoPrereqs = true,     -- adding a quest also adds the quests it needs first
 	skipDungeons = false,   -- leave dungeon and raid quests out of the route
+	dungeonsLast = false,   -- dungeon runs (and what waits on them) at the end of the route
 	travelSpeed = 0,        -- ground speed in yards/second; 0: by level (on foot, or a mount from 40)
 	showTracker = true,     -- the on-screen route tracker
 	trackerSteps = 5,       -- steps the tracker lists
@@ -44,6 +45,7 @@ local CHAR_DEFAULTS = {
 	skipped = {},   -- [taskKey] = true: steps marked done by hand
 	taxi = {},      -- [uiMap] = { [nodeID] = true }: the flight points you know, read at flight masters (Travel.lua)
 	-- route = { at, tasks = { task... }, unrouted = { task... }, cost, stats }: see Plan.lua
+	-- debug = { at, lines }: /qp debug and the whole log, saved at logout and /reload
 }
 
 local function MergeDefaults(saved, defaults)
@@ -150,18 +152,35 @@ local HELP = {
 	"/qp debug travel  - every flight point, dock and link the route can use",
 }
 
+-- What /qp debug shows, as lines; logLines: how many of the newest log entries (all: #ns.log)
+local function DebugLines(logLines)
+	local out = {}
+	local api = rawget(_G, "ForeverDB")
+	out[#out + 1] = "  enabled: " .. tostring(ns.db.enabled) .. "  ForeverDB: " ..
+		(api and (api.IsReady() and "ready" or "data MISSING (ForeverDB_Data)") or "not loaded")
+	out[#out + 1] = "  quests: " .. #ns.cdb.quests .. "  skipped steps: " .. ns.Plan.CountSkipped()
+	local ok, travel = pcall(ns.Travel.Describe)
+	for _, line in ipairs(ok and travel or { "travel: " .. tostring(travel) }) do out[#out + 1] = "  " .. line end
+	local ok2, plan = pcall(ns.Plan.Describe)
+	for _, line in ipairs(ok2 and plan or { "plan: " .. tostring(plan) }) do out[#out + 1] = "  " .. line end
+	out[#out + 1] = "  last error: " .. (ns.lastError or "none")
+	if ns.lastStack then
+		for line in string.gmatch(ns.lastStack, "[^\n]+") do out[#out + 1] = "      " .. line end
+	end
+	for i = math.max(1, #ns.log - logLines + 1), #ns.log do out[#out + 1] = "    " .. ns.log[i] end
+	return out
+end
+
 local function Debug()
 	ns.Print("debug")
-	local api = rawget(_G, "ForeverDB")
-	print("  enabled:", tostring(ns.db.enabled), " ForeverDB:", api and (api.IsReady() and "ready" or "data MISSING (ForeverDB_Data)") or "not loaded")
-	print("  quests:", #ns.cdb.quests, " skipped steps:", ns.Plan.CountSkipped())
-	for _, line in ipairs(ns.Travel.Describe()) do print("  " .. line) end
-	for _, line in ipairs(ns.Plan.Describe()) do print("  " .. line) end
-	print("  last error:", ns.lastError or "none")
-	if ns.lastStack then
-		for line in string.gmatch(ns.lastStack, "[^\n]+") do print("      " .. line) end
-	end
-	for i = math.max(1, #ns.log - 9), #ns.log do print("   ", ns.log[i]) end
+	for _, line in ipairs(DebugLines(10)) do print(line) end
+end
+
+-- At logout and /reload: /qp debug with the whole log, into this character's saved variables
+-- (QuestPlannerCharDB.debug), so it can be read outside the game.
+local function SaveDebug()
+	if not (ns.db and ns.cdb) then return end
+	ns.cdb.debug = { at = date("%Y-%m-%d %H:%M:%S"), lines = DebugLines(#ns.log) }
 end
 
 local function NeedsEnabled()
@@ -264,6 +283,7 @@ StaticPopupDialogs.QUESTPLANNER_CLEAR = {
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_LOGOUT")
 events:SetScript("OnEvent", function(_, event, arg1)
 	if event == "ADDON_LOADED" then
 		if arg1 == ADDON_NAME then
@@ -282,5 +302,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		ns.SafeCall("tracker", ns.Tracker.Init)
 		ns.SafeCall("map overlay", ns.MapOverlay.Init)
 		ns.SafeCall("plan", ns.Plan.Init)
+	elseif event == "PLAYER_LOGOUT" then
+		pcall(SaveDebug)
 	end
 end)

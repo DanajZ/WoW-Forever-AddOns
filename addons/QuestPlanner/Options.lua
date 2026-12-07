@@ -37,6 +37,14 @@ local function BuildPanel()
 	sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
 	sub:SetText("The fastest route through any quests: pickups, objectives and turn-ins, with flight paths, boats and zeppelins.")
 
+	-- Checkboxes read their saved value here: when created, and each time the panel shows. A
+	-- checkbox's own OnShow doesn't fire reliably inside the Settings window on this client.
+	local refreshers = {}
+	local function RefreshAll()
+		for _, f in ipairs(refreshers) do f() end
+	end
+	panel:SetScript("OnShow", RefreshAll)
+
 	local y = -60
 	local function Section(text)
 		local t = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -50,7 +58,9 @@ local function BuildPanel()
 		local label = cb.Text or cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 		if not cb.Text then label:SetPoint("LEFT", cb, "RIGHT", 2, 0) end
 		label:SetText(text)
-		cb:SetScript("OnShow", function(self) self:SetChecked(ns.db[key]) end)
+		local function Refresh() cb:SetChecked(ns.db[key] and true or false) end
+		refreshers[#refreshers + 1] = Refresh
+		cb:SetScript("OnShow", Refresh)
 		cb:SetScript("OnClick", function(self)
 			ns.db[key] = self:GetChecked() and true or false
 			if onChange then ns.SafeCall("option " .. key, onChange) end
@@ -74,7 +84,9 @@ local function BuildPanel()
 	local enableLabel = enable.Text or enable:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 	if not enable.Text then enableLabel:SetPoint("LEFT", enable, "RIGHT", 2, 0) end
 	enableLabel:SetText("Enable QuestPlanner")
-	enable:SetScript("OnShow", function(self) self:SetChecked(ns.db.enabled) end)
+	local function RefreshEnable() enable:SetChecked(ns.db.enabled and true or false) end
+	refreshers[#refreshers + 1] = RefreshEnable
+	enable:SetScript("OnShow", RefreshEnable)
 	enable:SetScript("OnClick", function(self) ns.SetEnabled(self:GetChecked()) end)
 	y = y - 36
 
@@ -84,6 +96,7 @@ local function BuildPanel()
 	Check("useTransports", "Use boats, zeppelins and the tram", "Cross to other continents and islands by boat, zeppelin or the Deeprun Tram.", Rebuild)
 	Check("autoPrereqs", "Add the quests a quest needs first", "Adding a quest also adds earlier quests of its chain you haven't done.")
 	Check("skipDungeons", "Leave out dungeon and raid quests", "Keep them in your list (marked as left out) but don't route them, for when you're questing solo. Otherwise what has to be done inside a dungeon is one step at its entrance.", Rebuild)
+	Check("dungeonsLast", "Dungeon runs at the end", "Do all the questing outside first and save the dungeon runs, with their turn-ins and follow-up quests, for the end of the route, so you can find a group for them in one go. Quests are still picked up along the way. This can add a lot of travel when a dungeon quest sends you far away before the next run (a turn-in in Orgrimmar that unlocks another quest in the same dungeon).", Rebuild)
 	local speed = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
 	speed:SetPoint("TOPLEFT", 26, y - 2)
 	speed:SetWidth(260)
@@ -138,6 +151,7 @@ local function BuildPanel()
 		x = x + b:GetWidth() + 8
 	end
 
+	RefreshAll()
 	if Settings and Settings.RegisterCanvasLayoutCategory then
 		category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
 		Settings.RegisterAddOnCategory(category)
