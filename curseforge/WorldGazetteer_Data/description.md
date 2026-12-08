@@ -16,7 +16,7 @@ New versions of this addon carry refreshed data: newer Forever drop rates, and f
 
 ## Data sources
 
-Classic data from [CMaNGOS classic-db](https://github.com/cmangos/classic-db) and [QuestieDB](https://github.com/Questie/Questie) (both GPL-3.0), Forever drop rates from Everloot, and Forever's own game data via wago.tools.
+Classic data from [CMaNGOS classic-db](https://github.com/cmangos/classic-db) and [QuestieDB](https://github.com/Questie/Questie) (both GPL-3.0) and Forever's own game data via wago.tools. Forever drop rates come with World Gazetteer itself.
 
 ## The Cartographer's Collection
 

@@ -39,7 +39,7 @@ Type `/gaz`, or click the compass on your minimap. That's it: nothing changes on
 
 ## Data sources
 
-Classic data from [CMaNGOS classic-db](https://github.com/cmangos/classic-db) and [QuestieDB](https://github.com/Questie/Questie) (both GPL-3.0), Forever drop rates from Everloot, and Forever's own game data via wago.tools. Classic chances are a fallback: where Forever's rates are known, they win.
+Classic data from [CMaNGOS classic-db](https://github.com/cmangos/classic-db) and [QuestieDB](https://github.com/Questie/Questie) (both GPL-3.0) and Forever's own game data via wago.tools. Forever drop rates: Data from Everloot (https://everloot.app), CC BY-SA 4.0. They stay under that licence in this addon. Classic chances are a fallback: where Forever's rates are known, they win.
 
 ## The Cartographer's Collection
 

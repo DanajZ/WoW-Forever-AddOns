@@ -33,6 +33,10 @@ Open a recipe in your profession window and press **Farm Reagents**, or type `/s
 
 **World Gazetteer** (and its data); the CurseForge app installs both for you. Optional: **Auctionator** for prices.
 
+## Credits
+
+Forever drop rates: Data from Everloot (https://everloot.app), CC BY-SA 4.0. Classic drop chances from [CMaNGOS classic-db](https://github.com/cmangos/classic-db) and spawns from [QuestieDB](https://github.com/Questie/Questie) (both GPL-3.0); recipes from Forever's own game files via wago.tools. The Everloot rates stay under CC BY-SA 4.0 in this addon.
+
 ## The Cartographer's Collection
 
 Addons for WoW Forever that share one look and work well together: **World Gazetteer**, **Quest Cartography**, **Resource Survey**, **Spell Vigil**, **Inventory Seal**, **Fading Ink**, **Gilt Edge** and **Fellowship Register**.

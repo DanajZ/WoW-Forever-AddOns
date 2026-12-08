@@ -1,5 +1,6 @@
 # World Gazetteer changelog (formerly ForeverDB)
 
+- Tooltips on Forever drop rates now end with Everloot's credit line, "Data from Everloot (https://everloot.app), CC BY-SA 4.0.", as Everloot's data policy asks wherever its data appears.
 - Renamed to **World Gazetteer** (was ForeverDB), with a new compass-rose icon: the AddOns list, Settings, windows, menus, tooltips and chat all use the new name. The folder is now `WorldGazetteer`, the saved variables `WorldGazetteerDB`, and the command `/gaz` (`/fdb` and the long-form command are gone). Saved settings from the old folder are carried over by a one-time copy.
 - Fix: the options panel could show checkboxes unchecked even though the settings were on. They now always show your saved settings.
 - Data: quests can be fixed by hand where no source has the data (`tools/dropdata/overrides.py`). The first is Ever After (82062): started by the Rugged Traveler, set inside Blackrock Depths (new quest field `inside`).

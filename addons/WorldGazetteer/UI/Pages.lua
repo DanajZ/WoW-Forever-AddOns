@@ -356,6 +356,8 @@ local function RateTip(f)
 		if f and f.loots and f.loots > 0 then
 			GameTooltip_AddBlankLineToTooltip(tip)
 			GameTooltip_AddColoredLine(tip, ("Seen on Forever: %d of %d loots, by %d players"):format(f.drops, f.loots, f.players or 0), GREEN_FONT_COLOR)
+			-- Everloot's data policy asks for its credit line wherever its data appears
+			GameTooltip_AddDisabledLine(tip, ns.Rates.Credit())
 		end
 	end
 end
