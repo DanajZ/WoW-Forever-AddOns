@@ -1,0 +1,1 @@
+Remembers who you grouped with, lets you flag players you'd rather avoid, and warns you when a flagged player turns up again.
