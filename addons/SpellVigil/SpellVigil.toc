@@ -5,6 +5,7 @@
 ## Version: @project-version@
 ## SavedVariables: SpellVigilDB
 ## IconTexture: Interface\AddOns\SpellVigil\Media\Icon
+## X-Curse-Project-ID: 1860411
 
 Data.lua
 Glow.lua

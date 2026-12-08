@@ -5,6 +5,7 @@
 ## Version: @project-version@
 ## SavedVariables: FellowshipRegisterDB
 ## IconTexture: Interface\AddOns\FellowshipRegister\Media\Icon
+## X-Curse-Project-ID: 1860427
 
 Core.lua
 Integrations.lua
