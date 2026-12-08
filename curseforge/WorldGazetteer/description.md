@@ -15,13 +15,15 @@ Where does it drop, who sells it, which quest needs it, where does that mob stan
 - **Creature pages**: drops, spawn points, what they sell or teach, their quests and reputation.
 - **Quest pages**: objectives, who starts and ends it, rewards, the quest chain and the quest text.
 - **Mark on Map**: pins on the world map for a creature's or object's spawn points.
-- **Alt-click any item** (bags, bank, loot, vendor, character sheet, chat links) to open its page.
-- **Show in World Gazetteer** in your target's and focus's right-click menu.
+- **Alt-click any item** (optional; bags, bank, loot, vendor, character sheet, chat links) to open its page.
+- **Show in World Gazetteer** (optional) in your target's and focus's right-click menu.
 - Optional tooltip lines: a creature's best drops, and what an item disenchants into.
 
 ## Getting started
 
-Type `/gaz`, or click the compass on your minimap. That's it: nothing changes on your screen until you open the window.
+Type `/gaz`. That's it: nothing changes on your screen until you open the window.
+
+The minimap button, Alt-click on items and Show in World Gazetteer in portrait menus are **off until you turn them on** in `/gaz options`.
 
 ## Commands
 

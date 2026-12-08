@@ -1,5 +1,6 @@
 # World Gazetteer changelog (formerly ForeverDB)
 
+- The minimap button, Alt-click on items and Show in World Gazetteer in portrait menus are now off on a fresh install; turn them on in `/gaz options`. Players who already use World Gazetteer keep their settings.
 - Tooltips on Forever drop rates now end with Everloot's credit line, "Data from Everloot (https://everloot.app), CC BY-SA 4.0.", as Everloot's data policy asks wherever its data appears.
 - Renamed to **World Gazetteer** (was ForeverDB), with a new compass-rose icon: the AddOns list, Settings, windows, menus, tooltips and chat all use the new name. The folder is now `WorldGazetteer`, the saved variables `WorldGazetteerDB`, and the command `/gaz` (`/fdb` and the long-form command are gone). Saved settings from the old folder are carried over by a one-time copy.
 - Fix: the options panel could show checkboxes unchecked even though the settings were on. They now always show your saved settings.

@@ -15,7 +15,10 @@ When a buff you should have is missing and its spell is ready, Spell Vigil puts 
 
 ## Getting started
 
-Warlocks get the built-in reminders as soon as Spell Vigil is installed. Every class can add its own: type `/vigil`, then press Add Reminder or drop a spell from your spellbook onto the window.
+Spell Vigil is **off until you turn it on**:
+
+1. `/vigil on` (or tick Show reminders in the window or the options).
+2. Warlocks get the built-in reminders right away. Every class can add its own: type `/vigil`, then press Add Reminder or drop a spell from your spellbook onto the window.
 
 ## Commands
 

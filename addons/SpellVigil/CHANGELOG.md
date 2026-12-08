@@ -1,5 +1,6 @@
 # Spell Vigil changelog (formerly BuffReminder)
 
+- Reminders are now off on a fresh install: turn them on with `/vigil on` or Show reminders in the window or options. Players who already had Spell Vigil keep their setting.
 - The window is titled "Spell Vigil" and shows the Spell Vigil candle as its portrait (was "Buff Reminders" with your class icon); the options panel button and help text say Spell Vigil too.
 - Renamed to **Spell Vigil** (was BuffReminder), with a new candle icon: the AddOns list, Settings, windows, menus, tooltips and chat all use the new name. The folder is now `SpellVigil`, the saved variables `SpellVigilDB`, and the command `/vigil` (`/brem` and the long-form command are gone). Saved settings from the old folder are carried over by a one-time copy.
 - New option "Also glow when a buff is about to expire" (off by default): a buff or weapon enchant with little time left counts as missing, so its spell or item glows again before it runs out. Works for your own buffs, group buffs, your buff on someone else (Soulstone style) and weapon enchants; buffs without a duration never count. Pick the time left (30 sec to 10 min, 1 min by default) in the window's Display tab; the toggle is also in the gear menu. Slash command `/brem expiring on | off | <seconds>`.

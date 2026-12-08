@@ -7,12 +7,12 @@ local ADDON_NAME, ns = ...
 -- they are declared now so existing users get them as defaults.
 local DEFAULTS = {
 	version = 1,
-	minimapButton = true,   -- the round minimap button
+	minimapButton = false,  -- the round minimap button (opt-in, like every entry point below)
 	minimapAngle = 200,     -- its position around the minimap, degrees
-	unitMenu = true,        -- "Show in WorldGazetteer" in target / focus portrait menus
+	unitMenu = false,       -- "Show in WorldGazetteer" in target / focus portrait menus
 	dropTooltip = false,    -- a creature's best drops in its tooltip
 	deTooltip = false,      -- what an item disenchants into, in its tooltip
-	altClickItem = true,    -- alt-click an item (bags, chat links, loot, ...) opens its page
+	altClickItem = false,   -- alt-click an item (bags, chat links, loot, ...) opens its page
 	window = {},            -- point, x, y
 	lastKind = "item",      -- tab the window opens on
 	sorts = {},             -- [kind] = { field, desc }

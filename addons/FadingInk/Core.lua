@@ -31,7 +31,7 @@ end
 -- Saved variables
 ---------------------------------------------------------------------------
 local defaults = {
-	enabled = true,
+	enabled = false,  -- opt-in: no chat line is touched until the player turns it on
 	pauseWhenScrolled = true,
 	windows = {},   -- [frameName] = false to leave that window alone
 	types = {},     -- [key] = { on = bool, fade = bool, delay = seconds (0 = off) }

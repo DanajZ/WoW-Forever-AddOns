@@ -34,7 +34,7 @@ local IsSecret = issecretvalue or function() return false end
 -- Saved variables
 ---------------------------------------------------------------------------
 local defaults = {
-	enabled = true,
+	enabled = false,      -- opt-in: nothing glows until the player turns reminders on
 	hideInCombat = false,
 	expiring = false,     -- also remind when a buff or weapon enchant is about to run out
 	expiringSeconds = 60, -- ... with this many seconds or less left
