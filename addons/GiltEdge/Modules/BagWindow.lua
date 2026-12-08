@@ -26,9 +26,9 @@ local M = {
 	title = "Bag window",
 	defaults = {
 		scale = 100,       -- percent
-		disenchant = true, -- show the Disenchant button (only if you know it)
+		disenchant = false, -- show the Disenchant button (only if you know it)
 		disenchantSize = 20,
-		movable = true,    -- drag the bag window by its title bar or border
+		movable = false,   -- drag the bag window by its title bar or border
 		pos = { set = false, right = 0, bottom = 0 }, -- BOTTOMRIGHT offset from the parent's, in parent units
 	},
 	HelpLines = {

@@ -3,8 +3,8 @@ local _, ns = ...
 -- Bar art on the other action bars
 --
 -- Only the main action bar has bar art on this client, with a "Hide Bar Art"
--- setting in Edit Mode. This gives action bars 2-8 the same art, on by
--- default, each with its own "Hide Bar Art" checkbox in Edit Mode.
+-- setting in Edit Mode. This gives action bars 2-8 the same art (off by
+-- default), each with its own "Hide Bar Art" checkbox in Edit Mode.
 --
 -- The main bar's art (Blizzard_ActionBar Mainline/MainActionBar.xml and
 -- ActionButtonOverrides.lua) is:
@@ -41,7 +41,7 @@ local BARS = {
 }
 
 local hideArtDefaults = {}
-for _, entry in ipairs(BARS) do hideArtDefaults[entry.name] = false end
+for _, entry in ipairs(BARS) do hideArtDefaults[entry.name] = true end -- off until the player turns it on
 
 local M = {
 	key = "barArt",
