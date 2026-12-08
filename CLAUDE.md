@@ -115,7 +115,7 @@ Deploying into the game folder is outside the repo, so it's the user's call. Run
 
 ## Checks before committing
 
-- Run `luacheck .` from the repo root (installed at `C:\Users\Danaj\bin\luacheck.exe`; CI runs it too). It must report 0 warnings / 0 errors.
+- Run `luacheck .` from the repo root (install luacheck locally and put it on `PATH`; CI runs it too). It must report 0 warnings / 0 errors.
 - Check that new intentional globals are listed in `.luacheckrc` and new files are listed in the TOC in load order.
 - Generated data files (`ResourceSurvey/Data/Drops.lua`, `WorldGazetteer/Data/Rates.lua`, `WorldGazetteer_Data/WorldGazetteer_Data.toc`, `GiltEdge/Data/MapNPCs.lua`, ...) that show up as modified are real refreshes from the `tools/dropdata` pipeline: always check them in. Commit them on their own, separate from code changes, as `Refresh drop and rate data from Everloot (<date>)`. Don't revert or leave them out.
 - `.vscode/settings.json` is auto-generated (the Lua language server adds the WoW globals the code uses to it). Whenever it shows up as modified, check it in with whatever else you're committing. Don't leave it out because you didn't edit it yourself.
