@@ -5,6 +5,7 @@
 ## Version: @project-version@
 ## SavedVariables: GiltEdgeDB
 ## IconTexture: Interface\AddOns\GiltEdge\Media\Icon
+## X-Curse-Project-ID: 1860423
 
 Core.lua
 Modules\ReagentBag.lua

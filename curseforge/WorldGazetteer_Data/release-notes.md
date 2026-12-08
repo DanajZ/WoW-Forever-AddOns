@@ -1,3 +1,3 @@
 ## 1.0.0
 
-First release on CurseForge: the data for World Gazetteer, with the latest Forever drop rates.
+First release on CurseForge: the item, creature, quest, object, spell and zone records behind World Gazetteer.

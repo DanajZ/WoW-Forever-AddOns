@@ -7,6 +7,7 @@
 ## Dependencies: WorldGazetteer
 ## OptionalDeps: QuestieDB, Auctionator
 ## IconTexture: Interface\AddOns\ResourceSurvey\Media\Icon
+## X-Curse-Project-ID: 1860408
 
 Data\Drops.lua
 Core.lua

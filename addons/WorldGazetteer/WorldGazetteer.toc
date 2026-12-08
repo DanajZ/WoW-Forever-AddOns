@@ -6,6 +6,7 @@
 ## Dependencies: WorldGazetteer_Data
 ## SavedVariables: WorldGazetteerDB
 ## IconTexture: Interface\AddOns\WorldGazetteer\Media\Icon
+## X-Curse-Project-ID: 1860399
 
 Data\Rates.lua
 Core.lua
