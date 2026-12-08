@@ -2,7 +2,8 @@
 
 Builds the data for ResourceSurvey (`addons/ResourceSurvey/Data/Drops.lua`: reagent sources and recipes; its mob & drop database is WorldGazetteer now) and WorldGazetteer
 (`addons/WorldGazetteer_Data/WorldGazetteer_Data.toc`, `addons/WorldGazetteer/Data/Rates.lua`), and GiltEdge's world map NPC icons and library books
-(`addons/GiltEdge/Data/MapNPCs.lua`, `addons/GiltEdge/Data/LibraryBooks.lua`, written with WorldGazetteer's data from the same sources).
+(`addons/GiltEdge/Data/MapNPCs.lua`, `addons/GiltEdge/Data/LibraryBooks.lua`, written with WorldGazetteer's data from the same sources), and QuestCartography's
+dungeon entrances and transports (`addons/QuestCartography/Data/Dungeons.lua`, `Transports.lua`).
 Python 3.10+, standard library only. Data is kept in a local SQLite file (`drops.sqlite`, git-ignored).
 
 ## Sources
@@ -74,6 +75,7 @@ GiltEdge). A failed deploy is printed and `watch` keeps running. A new `WorldGaz
 - `worldgazetteer.py`: WorldGazetteer exporter (record and index formats documented at the top)
 - `mapnpcs.py`: GiltEdge's world map NPC icons (town NPCs with a service and their map points)
 - `librarybooks.py`: GiltEdge's library books (each book's object position, its quest and the librarians it goes to)
+- `travel.py`: QuestCartography's dungeon entrances (QuestieDB's dungeon table) and transports (the client's TaxiPathNode: boats and zeppelins that stop at two or more docks)
 - `metastore.py`, `cbor.py`: TOC metadata store writer/reader, CBOR codec
 - `world.py`: Forever game tables for WorldGazetteer (items, spells, zones, factions)
 - `questie.py`: QuestieDB Forever decoder
