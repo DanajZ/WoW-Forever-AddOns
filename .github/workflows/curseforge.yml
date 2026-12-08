@@ -67,8 +67,14 @@ jobs:
           $notes = Get-Content $notesFile -Raw
 
           $headers = @{ 'X-Api-Token' = $env:CF_API_KEY }
-          $gv = Invoke-RestMethod "$env:CF_API/game/versions" -Headers $headers | Where-Object name -eq $env:GAME_VERSION
-          if (-not $gv) { throw "CurseForge has no game version named '$env:GAME_VERSION'. Run this workflow by hand to see the names." }
+          $all = @(Invoke-RestMethod "$env:CF_API/game/versions" -Headers $headers | ForEach-Object { $_ })
+          $gv = @($all | Where-Object { "$($_.name)".Trim() -eq $env:GAME_VERSION })
+          if (-not $gv) {
+            Write-Host "Got $($all.Count) game versions; names like '1.60':"
+            $all | Where-Object { "$($_.name)" -like '*1.60*' } | ForEach-Object { Write-Host "  [$($_.id)] '$($_.name)'" }
+            throw "CurseForge has no game version named '$env:GAME_VERSION'. Run this workflow by hand to see the names."
+          }
+          Write-Host "Game version: $($gv | ForEach-Object { "$($_.id) '$($_.name)'" })"
 
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Package-Addon.ps1 -Name $name -Version $version
           if ($LASTEXITCODE) { throw 'Package-Addon.ps1 failed.' }
