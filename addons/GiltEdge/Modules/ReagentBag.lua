@@ -28,7 +28,7 @@ local M = {
 	key = "reagentBag",
 	title = "Reagent bag in combined bags",
 	defaults = {
-		enabled = true,
+		enabled = false,
 		border = true,
 		color = { r = 0.12, g = 0.90, b = 0.25, a = 1 },
 		thickness = 2,
