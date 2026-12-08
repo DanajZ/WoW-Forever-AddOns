@@ -36,6 +36,8 @@ COLUMNS = {
 	"CreatureFamily": ("Name_lang",),
 	"ChrRaces": ("Name_lang", "PlayableRaceBit", "Alliance", "FactionID"),
 	"ChrClasses": ("Name_lang", "Filename"),
+	"TaxiPathNode": ("PathID", "NodeIndex", "ContinentID", "Loc_0", "Loc_1", "Loc_2", "Delay"),
+	"AreaPOI": ("Name_lang", "Description_lang", "ContinentID", "Pos_0", "Pos_1", "Flags"),
 }
 TABLES = tuple(COLUMNS)
 

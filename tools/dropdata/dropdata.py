@@ -36,6 +36,8 @@ WORLDGAZETTEER_DATA = os.path.join(REPO, "addons", "WorldGazetteer_Data")
 WORLDGAZETTEER_RATES = os.path.join(REPO, "addons", "WorldGazetteer", "Data", "Rates.lua")
 GILTEDGE_MAPNPCS = os.path.join(REPO, "addons", "GiltEdge", "Data", "MapNPCs.lua")
 GILTEDGE_BOOKS = os.path.join(REPO, "addons", "GiltEdge", "Data", "LibraryBooks.lua")
+QCART_DUNGEONS = os.path.join(REPO, "addons", "QuestCartography", "Data", "Dungeons.lua")
+QCART_TRANSPORTS = os.path.join(REPO, "addons", "QuestCartography", "Data", "Transports.lua")
 
 
 def Stamp():
@@ -61,12 +63,14 @@ def Build(conn, args, worldChanged=True):
 		outputs[os.path.join(WORLDGAZETTEER_DATA, "WorldGazetteer_Data.toc")] = "WorldGazetteer_Data"
 		outputs[GILTEDGE_MAPNPCS] = "GiltEdge"
 		outputs[GILTEDGE_BOOKS] = "GiltEdge"
+		outputs[QCART_DUNGEONS] = "QuestCartography"
+		outputs[QCART_TRANSPORTS] = "QuestCartography"
 	before = {path: _FileHash(path) for path in outputs}
 	if args.target in ("resourcesurvey", "all"):
 		export.Build(conn, args.out, scope=args.scope, minChance=args.min_chance / 100, maxSources=args.max_sources)
 	if args.target in ("worldgazetteer", "all"):
 		worldgazetteer.Build(conn, WORLDGAZETTEER_DATA, WORLDGAZETTEER_RATES, ratesOnly=not worldChanged, mapNpcsPath=GILTEDGE_MAPNPCS,
-			libraryBooksPath=GILTEDGE_BOOKS)
+			libraryBooksPath=GILTEDGE_BOOKS, travelPaths=(QCART_DUNGEONS, QCART_TRANSPORTS))
 	changed = []
 	for path, name in outputs.items():
 		if _FileHash(path) != before[path] and name not in changed:

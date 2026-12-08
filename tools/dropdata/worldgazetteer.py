@@ -818,10 +818,11 @@ def _Rates(ctx, path):
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
-def Build(conn, outDir, ratesPath, ratesOnly=False, mapNpcsPath=None, libraryBooksPath=None):
+def Build(conn, outDir, ratesPath, ratesOnly=False, mapNpcsPath=None, libraryBooksPath=None, travelPaths=None):
 	"""Write the TOC records and Rates.lua; ratesOnly (an Everloot-only change) writes just Rates.lua.
 	mapNpcsPath: also write GiltEdge's world map NPC file (mapnpcs.py) from the same data.
-	libraryBooksPath: also write GiltEdge's library book file (librarybooks.py)."""
+	libraryBooksPath: also write GiltEdge's library book file (librarybooks.py).
+	travelPaths: (dungeons, transports): also write QuestCartography's travel files (travel.py)."""
 	started = time.time()
 	ctx = Context(conn)
 	if ratesOnly:
@@ -859,6 +860,9 @@ def Build(conn, outDir, ratesPath, ratesOnly=False, mapNpcsPath=None, libraryBoo
 	if libraryBooksPath:
 		import librarybooks
 		librarybooks.Build(ctx, conn, libraryBooksPath)
+	if travelPaths:
+		import travel
+		travel.Build(ctx, *travelPaths)
 	rates = _Rates(ctx, ratesPath)
 	print(f"worldgazetteer: {path} ({size / 1024 / 1024:.1f} MB, {len(writer.lines):,} lines, {writer.records:,} records): "
 		+ ", ".join(f"{v:,} {k}" for k, v in counts.items()) + f"; {rates} Everloot sources ({time.time() - started:.0f}s)")
