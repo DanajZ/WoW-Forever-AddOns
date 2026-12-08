@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Monorepo of World of Warcraft addons targeting **WoW Forever** (Blizzard product `wowf`, client 1.60.x, TOC interface `16001`). Each addon lives in `addons/<Name>/`. Deployment is local only: addons are linked into the game's AddOns folder on this machine. There is no CurseForge or other publishing pipeline.
+Monorepo of World of Warcraft addons targeting **WoW Forever** (Blizzard product `wowf`, client 1.60.x, TOC interface `16001`). Each addon lives in `addons/<Name>/`. For development, addons are deployed into the game's AddOns folder on this machine. Releases go to CurseForge through a GitHub Actions workflow triggered by a tag (see Versioning and releases).
 
 ## Repo layout
 
@@ -15,7 +15,7 @@ scripts/
   Deploy-Addon.ps1      deploy: copy addons/<Name> into $env:WOW_ADDONS (snapshot, survives branch switches)
   Package-Addon.ps1     build dist/<Name>-<version>.zip for sharing by hand
   AddonBuild.ps1        shared helpers (file filter, version stamping); dot-sourced by the two above
-curseforge/<Name>/      CurseForge logo (logo.svg/png); not shipped
+curseforge/<Name>/      CurseForge page: logo, summary, description, release-notes.md; not shipped
 tools/
   curseforge/           build_logos.py: CurseForge logos + in-game icons (see the addon-branding skill)
   dropdata/             Python pipeline: CMaNGOS, QuestieDB, Everloot and Forever game files (wago.tools) -> SQLite (git-ignored)
@@ -23,6 +23,7 @@ tools/
                         GiltEdge/Data/MapNPCs.lua (world map NPC icons)
 .github/workflows/
   lint.yml              luacheck on push/PR
+  curseforge.yml        on a <Name>/v* tag: package the addon and upload it to CurseForge
 .luacheckrc             lint rules; per-addon allowed globals go here
 ```
 
@@ -121,9 +122,11 @@ Deploying into the game folder is outside the repo, so it's the user's call. Run
 - `.vscode/settings.json` is auto-generated (the Lua language server adds the WoW globals the code uses to it). Whenever it shows up as modified, check it in with whatever else you're committing. Don't leave it out because you didn't edit it yourself.
 - Add a line at the top of the addon's `CHANGELOG.md` list (newest first) describing the change. There is no `## Unreleased` section: everything pushed counts as released.
 
-## Versioning and zips
+## Versioning and releases
 
 - To mark a version, `git tag <Name>/v<x.y.z>`.
+- **Pushing that tag publishes the addon on CurseForge.** `.github/workflows/curseforge.yml` packages it with `Package-Addon.ps1` and uploads it to the project in the TOC's `## X-Curse-Project-ID:` line, with `curseforge/<Name>/release-notes.md` as the changelog and the game version in the workflow's `GAME_VERSION`. Update the release notes before tagging. An addon without a project ID can't be released. The token is the `CF_API_KEY` repository secret; never put it in a file or a chat. Running the workflow by hand only lists CurseForge's game versions.
+- Pushing a tag is outward-facing: do it only when the user asks for that release.
 - `powershell -ExecutionPolicy Bypass -File scripts\Package-Addon.ps1 -Name <Name>` writes `dist/<Name>-<version>.zip` (layout `<Name>/...`, the version taken from the latest `<Name>/v*` tag). Use it to share an addon or install it by hand on another machine.
 
 Never commit or tag on the user's behalf unless they ask.
