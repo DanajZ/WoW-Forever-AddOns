@@ -259,6 +259,9 @@ local function ShowLineTooltip(self)
 	GameTooltip_AddHighlightLine(GameTooltip, "Estimated chance per loot: " .. Pct(line.rate))
 	if src.fLoots then
 		GameTooltip_AddNormalLine(GameTooltip, ("Forever (Everloot): %d of %d loots, %d players"):format(src.fDrops, src.fLoots, src.fPlayers or 0))
+		-- Everloot's data policy asks for its credit line wherever its data appears
+		local meta = ns.DropData and ns.DropData.meta
+		GameTooltip_AddDisabledLine(GameTooltip, meta and meta.credit or "Data from Everloot (https://everloot.app), CC BY-SA 4.0.")
 	end
 	if src.oLoots then
 		GameTooltip_AddNormalLine(GameTooltip, ("Your loot: %d of %d"):format(src.oDrops, src.oLoots))
@@ -750,7 +753,7 @@ local function BuildWindow()
 	credit:SetPoint("RIGHT", amountLabel, "LEFT", -12, 0)
 	credit:SetJustifyH("LEFT")
 	credit:SetWordWrap(false)
-	credit:SetText("Forever rates: Everloot (everloot.app, CC BY-SA 4.0) and your loot. Classic rates: CMaNGOS. Spawns: QuestieDB. Recipes: Forever game files.")
+	credit:SetText("Data from Everloot (https://everloot.app), CC BY-SA 4.0  ·  Classic rates: CMaNGOS  ·  Spawns: QuestieDB  ·  Recipes: Forever game files")
 
 	-- Counts follow your bags; names fill in as the client caches items.
 	local pending
