@@ -344,8 +344,8 @@ local T = {
 	key = "targetHealth",
 	title = "Target health text",
 	defaults = {
-		target = true, -- value and percent on the target frame
-		tot = true, -- the same on the target of target frame
+		target = false, -- value and percent on the target frame
+		tot = false, -- the same on the target of target frame
 	},
 }
 ns.TargetHealth = T
