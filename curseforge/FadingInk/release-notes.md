@@ -1,3 +1,7 @@
+## 1.0.1
+
+- Off until you turn it on: `/ink on`, or "Enable Fading Ink" in the options. If you already use it, your setting is kept.
+
 ## 1.0.0
 
 First release on CurseForge.

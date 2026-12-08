@@ -12,13 +12,15 @@ local DEFAULTS = {
 	expandCrafts = true,    -- list a crafted reagent's own reagents (Bolt of Silk Cloth -> Silk Cloth)
 	plans = {},             -- saved plans, see Plans.lua
 	nextPlanID = 0,
-	showRouteOnMap = true,  -- draw the selected plan's route on the world map
-	mapTab = true,          -- the Resource Survey tab in the map's side panel
-	showFarmAreas = true,   -- the route's farm areas on the world map
-	minimapSpawns = true,   -- the route's farm spawns as dots on the minimap
-	minimapStep = true,     -- the route's next step on the minimap (on its edge when farther away)
-	markPlates = true,      -- nameplate marker on mobs that drop what tracked plans need
-	planTooltips = true,    -- plan drops in mob tooltips
+	-- Everything below is opt-in: a fresh install changes nothing until the player ticks it.
+	professionButton = false, -- the Farm Reagents button in the profession window
+	showRouteOnMap = false, -- draw the selected plan's route on the world map
+	mapTab = false,         -- the Resource Survey tab in the map's side panel
+	showFarmAreas = false,  -- the route's farm areas on the world map
+	minimapSpawns = false,  -- the route's farm spawns as dots on the minimap
+	minimapStep = false,    -- the route's next step on the minimap (on its edge when farther away)
+	markPlates = false,     -- nameplate marker on mobs that drop what tracked plans need
+	planTooltips = false,   -- plan drops in mob tooltips
 	-- dropTooltips, targetMenu, minimapButton, minimapAngle: moved to WorldGazetteer (WorldGazetteer.lua)
 	-- mapPlanID: the plan shown in the map's Resource Survey tab (nil: first tracked)
 }

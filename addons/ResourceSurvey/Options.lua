@@ -80,6 +80,8 @@ local function BuildPanel()
 	Section("Planning")
 	Check("includeElites", "Include elite and rare mobs", "Rank zones with elite, rare and boss mobs too. They get a skull in the lists.", Replan)
 	Check("expandCrafts", "Break crafted reagents into base reagents", "Bolt of Silk Cloth becomes 4 Silk Cloth, bars become ore.", Replan)
+	Check("professionButton", "Farm Reagents button in the profession window", "Plans the recipe you have open. /survey recipe does the same without the button.",
+		function() ns.UpdateProfessionButton() end)
 	local levels = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
 	levels:SetPoint("TOPLEFT", 26, y - 2)
 	levels:SetWidth(200)

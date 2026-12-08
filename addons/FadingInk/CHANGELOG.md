@@ -1,5 +1,6 @@
 # Fading Ink changelog (formerly ChatSweeper)
 
+- Off on a fresh install: turn it on with `/ink on` or "Enable Fading Ink" in the options. Players who already had Fading Ink keep their setting.
 - Renamed to **Fading Ink** (was ChatSweeper), with a new fading-page icon: the AddOns list, Settings, windows, menus, tooltips and chat all use the new name. The folder is now `FadingInk`, the saved variables `FadingInkDB`, and the command `/ink` (`/csweep` and the long-form command are gone). Saved settings from the old folder are carried over by a one-time copy.
 - New **Hide loot messages** options: Item Loot lines are now sorted into kinds (Pass, Greed, Disenchant, Transmog, Need, Roll won, Others' loot) using the client's own message text, and each ticked kind is kept out of the cleaned chat windows entirely. All off by default. `/csweep recent` tags loot lines with their kind and shows hidden ones; `/csweep debug` lists each kind and how many lines it hid.
 - Secs boxes show their whole value and take at most 4 digits (9999 s); larger saved values are capped. Saved values no longer look empty after a /reload (they were scrolled out of view, not lost); the boxes are now left-aligned.

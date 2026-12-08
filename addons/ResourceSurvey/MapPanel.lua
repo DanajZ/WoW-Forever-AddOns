@@ -253,7 +253,7 @@ function MP.Refresh()
 		panel.Picker:SetDefaultText("No plans")
 		y = -10
 		Text("No plans yet.", "GameFontNormalLarge")
-		Text("Open a recipe in your profession window and press Farm Reagents, or type /survey and an item. "
+		Text("Type /survey and an item, or /survey recipe with a recipe open in your profession window. "
 			.. "Then press Save Plan in the planner, and the route shows up here and on the map.", "GameFontHighlight")
 		y = y - 6
 		OnTheMap()

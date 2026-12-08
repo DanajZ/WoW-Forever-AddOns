@@ -14,7 +14,7 @@ Loot, experience and reputation lines pile up fast and push the conversation out
 
 ## Getting started
 
-Fading Ink starts working when you install it, removing loot, experience and reputation lines. Open its options with `/ink` to choose the types and delays, or `/ink off` to pause it.
+Fading Ink is **off until you turn it on**: type `/ink on`, or tick "Enable Fading Ink" in its options (`/ink`). It then removes loot, experience and reputation lines; choose the types and delays in the options.
 
 ## Commands
 

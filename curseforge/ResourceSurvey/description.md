@@ -6,7 +6,7 @@ Tell Resource Survey what you need (an item, or a recipe's reagents) and it rank
 
 ## Features
 
-- **Farm Reagents** button in your profession window, or `/survey <item>`. Set an amount (20 crafts, or 20 of an item) and it counts what's already in your bags and bank.
+- **Farm Reagents** button in your profession window (optional), or `/survey <item>`. Set an amount (20 crafts, or 20 of an item) and it counts what's already in your bags and bank.
 - **Crafted reagents** break down into what they're made of (Bolt of Silk Cloth into Silk Cloth, bars into ore).
 - **Drop rates** from three sources, best first: the loot you've recorded yourself, Forever rates from Everloot, and Classic chances as a fallback.
 - **Saved plans with a route**, ordered from where you stand.
@@ -17,7 +17,9 @@ Tell Resource Survey what you need (an item, or a recipe's reagents) and it rank
 
 ## Getting started
 
-Open a recipe in your profession window and press **Farm Reagents**, or type `/survey <item>`. Press **Save Plan** to get a route; it shows up in the world map's Resource Survey tab.
+Type `/survey <item>`, or `/survey recipe` with a recipe open in your profession window. Press **Save Plan** to get a route.
+
+Everything Resource Survey adds to the game's own windows is **off until you turn it on** in `/survey options`: the Farm Reagents button, the world map tab, the route and farm areas on the map, the minimap dots, nameplate icons and tooltip lines. Tick the ones you want.
 
 ## Commands
 
