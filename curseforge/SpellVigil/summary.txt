@@ -1,0 +1,1 @@
+Never forget a buff: your action bar button glows with a moving border when a buff spell is ready and the buff is missing.

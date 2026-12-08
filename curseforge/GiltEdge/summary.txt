@@ -1,0 +1,1 @@
+Finishing touches for Blizzard's own interface: bags, action bars, player frame, nameplates, chat and world map, each one optional.
