@@ -90,8 +90,13 @@ The logo generator is `tools/curseforge/build_logos.py`. Run `python tools/curse
   transparent background, measures its real outline, and centres and scales it from that, so an
   emblem drawn off-centre still comes out centred. `Icon.tga` (emblem fills 84%) is for square
   places: the TOC `## IconTexture`, the addon compartment, menu entries, map tabs. `IconRound.tga`
-  (66%, fits inside a circle) is for places Blizzard masks round: `SetPortraitToAsset` portraits
-  and minimap buttons. Using the square one there cuts the emblem's corners off and looks cramped.
+  is for places Blizzard masks round: `SetPortraitToAsset` portraits and minimap buttons. Its emblem
+  is scaled so its farthest visible pixel sits at 74% of the circle's radius, because Blizzard's gold
+  portrait ring covers the texture's outer edge (at 90% the compass rim and the bottoms of the book and
+  candle were cut off in-game), and centred halfway between its box and the centre of its solid
+  pixels, so thin details like the candle's glow dots don't pull the solid part off centre. Using the
+  square icon there cuts the emblem's corners off and looks cramped. Check round icons in-game after
+  changing them: a contact sheet doesn't show the ring.
 - Extra textures an addon draws on other frames (Inventory Seal's favorite marker `Seal.tga`) are
   listed in `EXTRAS`. They're rendered with a transparent background and need a thick dark outline
   to stay visible at 14-16 px on any item icon; never reuse a Blizzard atlas for the addon's own mark.

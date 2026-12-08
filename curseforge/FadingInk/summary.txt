@@ -1,0 +1,1 @@
+Keeps your chat readable: loot, XP and reputation lines fade away after a delay you set, while the conversation stays.
