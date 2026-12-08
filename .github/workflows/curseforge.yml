@@ -1,0 +1,90 @@
+name: CurseForge upload
+
+# Pushing a tag "<Name>/v<x.y.z>" (e.g. FadingInk/v1.0.0) builds addons/<Name> with
+# scripts/Package-Addon.ps1 and uploads the zip to the CurseForge project named by the
+# addon's "## X-Curse-Project-ID" TOC line. The release notes come from
+# curseforge/<Name>/release-notes.md. Needs the CF_API_KEY repository secret.
+#
+# Run it by hand (Actions > CurseForge upload > Run workflow) to print CurseForge's game
+# versions; that never uploads anything.
+
+on:
+  push:
+    tags: ['*/v*']
+  workflow_dispatch:  # by hand: only lists the game versions, never uploads
+
+env:
+  # The CurseForge game version every upload is marked with (the client's version).
+  GAME_VERSION: '1.60.1'
+  CF_API: https://wow.curseforge.com/api
+
+jobs:
+  list-versions:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - name: List game versions
+        shell: pwsh
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        run: |
+          $headers = @{ 'X-Api-Token' = $env:CF_API_KEY }
+          $types = Invoke-RestMethod "$env:CF_API/game/version-types" -Headers $headers
+          $versions = Invoke-RestMethod "$env:CF_API/game/versions" -Headers $headers
+          $versions | ForEach-Object {
+            $t = $types | Where-Object id -eq $_.gameVersionTypeID | Select-Object -First 1
+            [pscustomobject]@{ id = $_.id; name = $_.name; type = $t.name }
+          } | Sort-Object type, name | Format-Table -AutoSize | Out-String -Width 200
+
+  upload:
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Package-Addon.ps1 reads the version from the tag
+
+      - name: Build and upload
+        shell: pwsh
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:CF_API_KEY) { throw 'The CF_API_KEY repository secret is not set.' }
+          if ($env:TAG -notmatch '^([A-Za-z0-9_]+)/v(\d+\.\d+\.\d+.*)$') { throw "Tag '$env:TAG' is not <Name>/v<x.y.z>." }
+          $name = $Matches[1]; $version = "v$($Matches[2])"
+
+          $toc = "addons/$name/$name.toc"
+          if (-not (Test-Path $toc)) { throw "No addon at addons/$name." }
+          $idLine = Select-String -Path $toc -Pattern '^## X-Curse-Project-ID:\s*(\d+)' | Select-Object -First 1
+          if (-not $idLine) { throw "$toc has no '## X-Curse-Project-ID:' line." }
+          $projectId = $idLine.Matches[0].Groups[1].Value
+          $title = (Select-String -Path $toc -Pattern '^## Title:\s*(.+)$' | Select-Object -First 1).Matches[0].Groups[1].Value.Trim()
+
+          $notesFile = "curseforge/$name/release-notes.md"
+          if (-not (Test-Path $notesFile)) { throw "Missing $notesFile." }
+          $notes = Get-Content $notesFile -Raw
+
+          $headers = @{ 'X-Api-Token' = $env:CF_API_KEY }
+          $gv = Invoke-RestMethod "$env:CF_API/game/versions" -Headers $headers | Where-Object name -eq $env:GAME_VERSION
+          if (-not $gv) { throw "CurseForge has no game version named '$env:GAME_VERSION'. Run this workflow by hand to see the names." }
+
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Package-Addon.ps1 -Name $name -Version $version
+          if ($LASTEXITCODE) { throw 'Package-Addon.ps1 failed.' }
+          $zip = "dist/$name-$version.zip"
+
+          $releaseType = if ($version -match 'alpha') { 'alpha' } elseif ($version -match 'beta') { 'beta' } else { 'release' }
+          @{
+            changelog     = $notes
+            changelogType = 'markdown'
+            displayName   = "$title $version"
+            gameVersions  = @($gv | ForEach-Object id)
+            releaseType   = $releaseType
+          } | ConvertTo-Json -Depth 4 | Set-Content metadata.json -Encoding utf8NoBOM
+
+          Write-Host "Uploading $zip to project $projectId as $releaseType for $env:GAME_VERSION"
+          curl.exe --fail-with-body -sS -H "X-Api-Token: $env:CF_API_KEY" `
+            -F "metadata=<metadata.json" -F "file=@$zip" `
+            "$env:CF_API/projects/$projectId/upload-file"
+          if ($LASTEXITCODE) { throw "Upload failed (curl exit $LASTEXITCODE)." }

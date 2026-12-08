@@ -5,6 +5,7 @@
 ## Version: @project-version@
 ## SavedVariables: FadingInkDB
 ## IconTexture: Interface\AddOns\FadingInk\Media\Icon
+## X-Curse-Project-ID: 1860222
 
 Data.lua
 Loot.lua
