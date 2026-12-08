@@ -1,5 +1,6 @@
 # Resource Survey changelog (formerly FarmPlanner)
 
+- The window's credit line and the tooltips on Forever drop rates now show Everloot's credit as its data policy asks: "Data from Everloot (https://everloot.app), CC BY-SA 4.0."
 - The map tab is now called "Resource Survey" (was "Farm Plan"), and the menu entries that open it read "Show Plan on Map".
 - Renamed to **Resource Survey** (was FarmPlanner), with a new magnifying-glass icon: the AddOns list, Settings, windows, menus, tooltips and chat all use the new name. The folder is now `ResourceSurvey`, the saved variables `ResourceSurveyDB`, and the command `/survey` (`/farm` and the long-form command are gone). Saved settings from the old folder are carried over by a one-time copy.
 - Fix: the options panel could show checkboxes unchecked even though the settings were on. They now always show your saved settings.
