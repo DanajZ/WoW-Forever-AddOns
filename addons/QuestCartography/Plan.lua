@@ -22,9 +22,11 @@ local MAX_PREREQ_DEPTH = 25
 -- 6: a dungeon that can't be one run is split into the fewest runs; fewer stops break ties.
 -- 7: a run uses one entrance (Blackrock Depths switched between its two halfway).
 -- 8: of orders with (nearly) the same travel, tasks are done at the first visit near them.
-local ROUTE_VERSION = 8
+-- 9: items you buy instead of gathering are a stop at the auction house that adds the least travel.
+local ROUTE_VERSION = 9
 local notes = {}       -- [questID] = { text } from the last build: what couldn't be placed
 local state            -- PL.State() cache, dropped by PL.Invalidate()
+local flightHintShown  -- the "open a flight master's map" message was printed this session
 local legCache = {}
 
 ---------------------------------------------------------------------------
@@ -192,6 +194,7 @@ end
 function PL.Clear()
 	wipe(ns.cdb.quests)
 	wipe(ns.cdb.skipped)
+	wipe(ns.cdb.buying)
 	ns.cdb.route = nil
 	wipe(notes)
 	PL.Invalidate()
@@ -226,7 +229,7 @@ local function SavedTask(t)
 	local p = t.place
 	return { key = t.key, quest = t.quest, kind = t.kind, label = t.label,
 		place = { uiMap = p.uiMap, x = p.x, y = p.y, area = p.area, name = p.name },
-		sources = t.sources, obj = t.obj, objs = t.objs, questOnly = t.questOnly, startItem = t.startItem, dungeon = t.dungeon }
+		sources = t.sources, obj = t.obj, objs = t.objs, questOnly = t.questOnly, startItem = t.startItem, dungeon = t.dungeon, buy = t.buy, bank = t.bank }
 end
 
 -- Whether the visits' rules ({ preds = { visit index } }) have no cycle (Kahn's algorithm)
@@ -506,6 +509,84 @@ local function SolveVisits(visits, here)
 	return order, stats
 end
 
+---------------------------------------------------------------------------
+-- Items to buy at the auction house (Quests.Buying)
+---------------------------------------------------------------------------
+local CITY_YARDS = 200      -- NPCs of one service this close together are one stop (one auction house, one bank)
+local BUY_SLACK = 30        -- seconds: a stop this close to the cheapest one goes as early as it can
+local services = {}         -- cache: [role] = { place }
+
+-- Every NPC of a service you can use, as places: WorldGazetteer's auctioneers or bankers friendly
+-- (or neutral) to your faction, their spawns grouped by town
+function PL.ServicePlaces(role)
+	if services[role] then return services[role] end
+	local api = rawget(_G, "WorldGazetteer")
+	if not (api and api.IsReady() and api.Query) then return {} end
+	local faction = UnitFactionGroup("player") == "Alliance" and "alliance" or "horde"
+	local ok, ids = pcall(api.Query, "role:" .. role .. " faction:" .. faction .. ",neutral", "npc")
+	local list = {}
+	for _, id in ipairs(ok and ids or {}) do
+		for _, p in ipairs(ns.Places.Spawns("npc", id).points) do
+			local near = false
+			for _, h in ipairs(list) do
+				local d = T.Distance(h.w, p.w)
+				if d and d <= CITY_YARDS then near = true break end
+			end
+			if not near then
+				list[#list + 1] = { uiMap = p.uiMap, x = p.x, y = p.y, area = p.area, w = p.w,
+					name = ns.Places.Name("npc", id), kind = "npc", id = id }
+			end
+		end
+	end
+	services[role] = list
+	ns.Log(("%s: %d places (%d NPCs)"):format(role, #list, ok and ids and #ids or 0))
+	return list
+end
+
+-- Cheapest insertion (https://en.wikipedia.org/wiki/Travelling_salesman_problem#Heuristic_and_approximation_algorithms):
+-- each item to buy (or take from the bank) goes to the auction house (bank) and the place in the
+-- route (before its quest's turn-in) that add the least travel. A second item for the same stop
+-- costs nothing next to the first, so they end up one stop.
+local function InsertBuys(flat, buys, here, stats)
+	if #buys == 0 then return end
+	stats.buys = #buys
+	local function W(i) return i == 0 and here or flat[i].place.w end
+	for _, b in ipairs(buys) do
+		local houses = PL.ServicePlaces(b.bank and "banker" or "auctioneer")
+		local last = #flat + 1   -- the latest place it can go: right before the turn-in
+		for i, t in ipairs(flat) do
+			if t.quest == b.quest and t.kind == "turnin" then last = i break end
+		end
+		-- every auction house at every place it may go; of those within BUY_SLACK of the cheapest,
+		-- the earliest (buy it now, when you stand at one, rather than on a trip that's seconds cheaper)
+		local options, minDelta = {}, nil
+		for _, h in ipairs(houses) do
+			for pos = 1, last do
+				local prev, nxt = W(pos - 1), flat[pos] and W(pos)
+				local delta = T.Cost(prev, h.w)
+				if nxt then delta = delta + T.Cost(h.w, nxt) - T.Cost(prev, nxt) end
+				options[#options + 1] = { pos = pos, house = h, delta = delta }
+				if not minDelta or delta < minDelta then minDelta = delta end
+			end
+		end
+		local bestDelta, bestPos, bestHouse
+		if #options == 0 then
+			notes[b.quest] = notes[b.quest] or {}
+			tinsert(notes[b.quest], b.label .. ": no " .. (b.bank and "banker" or "auction house") .. " known (WorldGazetteer data)")
+		end
+		for _, o in ipairs(options) do
+			if o.delta <= minDelta + BUY_SLACK and (not bestPos or o.pos < bestPos or (o.pos == bestPos and o.delta < bestDelta)) then
+				bestDelta, bestPos, bestHouse = o.delta, o.pos, o.house
+			end
+		end
+		if bestPos then
+			b.place = bestHouse
+			tinsert(flat, bestPos, b)
+			ns.Log(("%s %s: %s, before task %d (+%s; cheapest +%s)"):format(b.bank and "bank" or "buy", b.obj.name, bestHouse.name, bestPos, T.TimeText(bestDelta), T.TimeText(minDelta)))
+		end
+	end
+end
+
 function PL.PlaceWorld(place)
 	return place and T.World(place.uiMap, place.x, place.y)
 end
@@ -521,7 +602,7 @@ function PL.Build(announce)
 	local superseded = Superseded()
 	-- prerequisites then point at the alternative the route keeps
 	for id in pairs(superseded) do inPlan[id] = nil end
-	local tasks, byQuest = {}, {}
+	local tasks, byQuest, buys = {}, {}, {}
 	local quests, skippedQuests = 0, 0
 	for _, e in ipairs(ns.cdb.quests) do
 		local id = e.id
@@ -540,7 +621,10 @@ function PL.Build(announce)
 			local qt = { objectives = {} }
 			byQuest[id] = qt
 			for _, t in ipairs(list) do
-				if not (Q.TaskDone(t) or ns.cdb.skipped[t.key]) then
+				if t.buy or t.bank then
+					-- placed after the solver, at the cheapest auction house (InsertBuys)
+					if not (Q.TaskDone(t) or ns.cdb.skipped[t.key]) then buys[#buys + 1] = t end
+				elseif not (Q.TaskDone(t) or ns.cdb.skipped[t.key]) then
 					tasks[#tasks + 1] = t
 					if t.kind == "pickup" then
 						qt.pickup = t
@@ -583,7 +667,7 @@ function PL.Build(announce)
 	stats.dungeonRuns, stats.runCount = merged, runs
 
 	local route = { at = time(), version = ROUTE_VERSION, tasks = {}, stats = stats, quests = quests, left = skippedQuests }
-	local prevW = here
+	local flat = {}
 	for _, vi in ipairs(order) do
 		local v = visits[vi]
 		if v.run then
@@ -597,12 +681,15 @@ function PL.Build(announce)
 			end
 			for _, t in ipairs(v.tasks) do t.place = best end
 		end
-		for _, t in ipairs(v.tasks) do
-			local saved = SavedTask(t)
-			saved.travel = T.Cost(prevW, t.place.w)
-			prevW = t.place.w
-			route.tasks[#route.tasks + 1] = saved
-		end
+		for _, t in ipairs(v.tasks) do flat[#flat + 1] = t end
+	end
+	InsertBuys(flat, buys, here, stats)
+	local prevW = here
+	for _, t in ipairs(flat) do
+		local saved = SavedTask(t)
+		saved.travel = T.Cost(prevW, t.place.w)
+		prevW = t.place.w
+		route.tasks[#route.tasks + 1] = saved
 	end
 	-- the legs as saved (a run's entrance can differ from the one the solver saw: its first task's)
 	route.cost = 0
@@ -621,6 +708,11 @@ function PL.Build(announce)
 		if skippedQuests > 0 then ns.Print(skippedQuests .. " quests left out (completed or not available to you). /qcart list") end
 	elseif #order > 0 then
 		ns.Print(("route: %d steps, about %s of travel."):format(steps, T.TimeText(route.cost)))
+	end
+	-- no flight data at all: say so once per session (each walking leg in the tracker says it too)
+	if #order > 0 and not flightHintShown and ns.db.useFlights and not ns.db.allFlightPaths and not T.FlightMasterOpened() then
+		flightHintShown = true
+		ns.Print(T.FlightHint() .. ".")
 	end
 	ns.Changed()
 end
@@ -739,6 +831,16 @@ function PL.SetSkipped(step, skipped)
 	ns.Changed()
 end
 
+-- Buy an item (at the auction house) instead of gathering it, or gather it again. Its objectives
+-- leave the route (or come back) for every quest that asks for it; the route is planned again.
+function PL.SetBuying(itemID, on)
+	ns.cdb.buying[itemID] = on and true or nil
+	local name = ns.Places.Name("item", itemID)
+	ns.Print(on and ("buying %s instead of gathering it: left out of the route."):format(name)
+		or ("gathering %s again: back in the route."):format(name))
+	PL.Build()
+end
+
 ---------------------------------------------------------------------------
 -- Debug
 ---------------------------------------------------------------------------
@@ -789,9 +891,24 @@ end
 local REFRESH_DELAY = 0.5
 local TICK = 5          -- seconds: the current leg and time left follow you as you move
 
+-- What the bank holds of every item the quests in your list ask for (while it's open)
+local function ScanBank()
+	if not (ns.db.bankItems and C_Item and C_Item.GetItemCount) then return end
+	for _, e in ipairs(ns.cdb.quests) do
+		for _, item in ipairs(Q.ItemObjectives(e.id)) do
+			local ok, all = pcall(C_Item.GetItemCount, item.id, true)
+			local bags = C_Item.GetItemCount(item.id) or 0
+			if ok and all then
+				local n = all - bags
+				ns.cdb.bank[item.id] = n > 0 and n or nil
+			end
+		end
+	end
+end
+
 function PL.Init()
 	local f = CreateFrame("Frame")
-	for _, event in ipairs({ "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_REMOVED", "BAG_UPDATE_DELAYED",
+	for _, event in ipairs({ "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_ACCEPTED", "QUEST_REMOVED", "BAG_UPDATE_DELAYED",
 		"PLAYER_LEVEL_UP", "TAXIMAP_OPENED", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD",
 		"PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED" }) do  -- taking off and landing
 		f:RegisterEvent(event)
@@ -800,6 +917,11 @@ function PL.Init()
 	f:SetScript("OnEvent", function(_, event, arg1)
 		if not ns.Enabled() then return end
 		if event == "PLAYER_LEVEL_UP" then T.Reset() end
+		if event == "BANKFRAME_OPENED" then ns.bankOpen = true end
+		if event == "BANKFRAME_CLOSED" then ns.bankOpen = false end
+		if ns.bankOpen and (event == "BANKFRAME_OPENED" or event == "PLAYERBANKSLOTS_CHANGED" or event == "BAG_UPDATE_DELAYED") then
+			ns.SafeCall("bank", ScanBank)
+		end
 		if event == "TAXIMAP_OPENED" then
 			T.Reset()
 			local ok, changed = pcall(T.LearnTaxi)

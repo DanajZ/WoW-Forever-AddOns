@@ -170,7 +170,7 @@ end
 -- Forever, even the other faction's, so it can't tell. A flight master's map can: each node there
 -- is Current (you're at it), Reachable (you know it) or Unreachable. T.LearnTaxi reads that while
 -- the map is open and keeps it per character, per map; maps without a record have no flights
--- (/qcart debug counts them as not learned yet).
+-- (/qcart debug counts them as not read yet; T.FlightHint tells the player to open one).
 local STATE_CURRENT, STATE_REACHABLE = 0, 1
 if Enum and Enum.FlightPathState then
 	STATE_CURRENT = Enum.FlightPathState.Current or STATE_CURRENT
@@ -185,6 +185,7 @@ function T.LearnTaxi()
 		return false
 	end
 	ns.cdb.taxi = type(ns.cdb.taxi) == "table" and ns.cdb.taxi or {}
+	ns.cdb.flightMasterOpened = true
 	local changed = false
 	for _, map in ipairs(TaxiMaps()) do
 		local ok, nodes = pcall(C_TaxiMap.GetAllTaxiNodes, map)
@@ -219,6 +220,42 @@ function T.LearnTaxi()
 		end
 	end
 	return changed
+end
+
+-- Whether flight data exists for this character: a flight master's map was opened at least once
+-- (older saves have only the flight points it recorded)
+function T.FlightMasterOpened()
+	if ns.cdb.flightMasterOpened then return true end
+	if type(ns.cdb.taxi) == "table" and next(ns.cdb.taxi) then
+		ns.cdb.flightMasterOpened = true
+		return true
+	end
+	return false
+end
+
+-- Why a walk on continent `c` (a world position's c) can't use flight paths, or nil: no flight
+-- master's map was ever opened, or none on that continent (each continent's flight points are
+-- read from a flight master's map there)
+local mapContinent = {}   -- [uiMap] = c, or false
+function T.FlightHint(c)
+	if not ns.db.useFlights or ns.db.allFlightPaths or not (C_TaxiMap and C_TaxiMap.GetTaxiNodesForMap) then return nil end
+	if not T.FlightMasterOpened() then
+		return "Open any flight master's map once so the route can use your flight paths"
+	end
+	if not c then return nil end
+	for _, map in ipairs(TaxiMaps()) do
+		if mapContinent[map] == nil then
+			-- only maps that have flight points (an island zone without any needs no flight master)
+			local ok, nodes = pcall(C_TaxiMap.GetTaxiNodesForMap, map)
+			local w = ok and type(nodes) == "table" and #nodes > 0 and T.World(map, 50, 50)
+			mapContinent[map] = w and w.c or false
+		end
+		if mapContinent[map] == c and not (type(ns.cdb.taxi) == "table" and ns.cdb.taxi[map]) then
+			local info = C_Map.GetMapInfo(map)
+			return ("Open a flight master's map on %s once so the route can use your flight paths there"):format(info and info.name or "this continent")
+		end
+	end
+	return nil
 end
 
 local function KnownTaxi(map, nodeID)
@@ -493,7 +530,16 @@ function T.LegText(leg)
 		out[1] = "On foot through " .. table.concat(names, ", ")
 	end
 	if #out == 0 then return nil end
-	return table.concat(out, ", then ")
+	local text = table.concat(out, ", then ")
+	-- walking only: say how to get flight paths when there's no flight data for this continent
+	local onlyWalk = true
+	for _, p in ipairs(leg.parts) do
+		if p.mode ~= "walk" then onlyWalk = false end
+	end
+	local first = leg.parts[1]
+	local hint = onlyWalk and first and first.from and T.FlightHint(first.from.c)
+	if hint then text = text .. ". " .. hint end
+	return text
 end
 
 -- "4 min", "45 s", "1 h 05 min"
@@ -518,8 +564,8 @@ function T.Describe(full)
 	local out = {}
 	local docks = 0
 	for _, h in ipairs(hubs) do if h.kind == "dock" then docks = docks + 1 end end
-	out[#out + 1] = ("travel: ground %.1f yd/s, flights %s (%d of %d flight points known, %d retired skipped, from %d maps, %d not learned yet%s), transports %s (%d docks), %d zone crossings"):format(
-		speed, tostring(ns.db.useFlights), taxiCounts.known, taxiCounts.total, taxiCounts.dead or 0, taxiCounts.maps,
+	out[#out + 1] = ("travel: ground %.1f yd/s, flight master opened %s, flights %s (%d of %d flight points known, %d retired skipped, from %d maps, %d without flight data%s), transports %s (%d docks), %d zone crossings"):format(
+		speed, tostring(T.FlightMasterOpened()), tostring(ns.db.useFlights), taxiCounts.known, taxiCounts.total, taxiCounts.dead or 0, taxiCounts.maps,
 		taxiCounts.unlearned or 0, ns.db.allFlightPaths and ", all assumed known" or "", tostring(ns.db.useTransports), docks, crossCount)
 	if full then
 		for i, h in ipairs(hubs) do

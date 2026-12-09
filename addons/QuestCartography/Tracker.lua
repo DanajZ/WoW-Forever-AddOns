@@ -61,8 +61,8 @@ end
 -- "Elwynn Forest" (objectives) or "Marshal Dughan, Elwynn Forest" (people to talk to)
 function TR.StepTitle(step)
 	local zone = ZoneName(step.place.uiMap)
-	local kind = step.tasks[1].task.kind
-	if kind == "objective" or step.tasks[1].task.startItem then return zone end
+	local first = step.tasks[1].task
+	if (first.kind == "objective" and not (first.buy or first.bank)) or first.startItem then return zone end
 	return (step.place.name or "?") .. ", " .. zone
 end
 
@@ -76,6 +76,20 @@ function TR.ShowStepTooltip(owner, step, more)
 			GameTooltip_AddDisabledLine(GameTooltip, line)
 		else
 			GameTooltip_AddHighlightLine(GameTooltip, line)
+		end
+		-- items you chose to buy: a reminder at the turn-in
+		if e.task.kind == "turnin" and not e.done then
+			for _, item in ipairs(Q.ItemObjectives(e.task.quest)) do
+				if Q.Buying(item.id) and item.tradeable then
+					local have = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(item.id) or 0
+					local text = ("  Buy first: %s %d/%d (auction house)"):format(item.name, math.min(have, item.count), item.count)
+					if have >= item.count then
+						GameTooltip_AddDisabledLine(GameTooltip, text)
+					else
+						GameTooltip_AddNormalLine(GameTooltip, text)
+					end
+				end
+			end
 		end
 	end
 	local leg = PL.StepLeg(step.index)
@@ -91,6 +105,17 @@ function TR.ShowStepTooltip(owner, step, more)
 	GameTooltip_AddBlankLineToTooltip(GameTooltip)
 	GameTooltip_AddInstructionLine(GameTooltip, "Click: waypoint. Right-click: more")
 	GameTooltip:Show()
+end
+
+-- Checkboxes in a quest's menu: buy an item it asks for instead of gathering it (only items that
+-- can be traded; one ticked before stays, so it can be unticked)
+function TR.AddBuyOptions(menu, qid)
+	for _, item in ipairs(Q.ItemObjectives(qid)) do
+		local itemID = item.id
+		if item.tradeable or Q.Buying(itemID) then menu:CreateCheckbox("Buy " .. item.name .. " instead (auction house)",
+			function() return Q.Buying(itemID) end,
+			function() ns.SafeCall("buy", PL.SetBuying, itemID, not Q.Buying(itemID)) end) end
+	end
 end
 
 function TR.StepMenu(owner, step)
@@ -110,6 +135,7 @@ function TR.StepMenu(owner, step)
 				seen[qid] = true
 				local sub = root:CreateButton(Q.Label(qid))
 				sub:CreateButton("Show in World Gazetteer", function() WorldGazetteer.Open("quest", qid) end)
+				TR.AddBuyOptions(sub, qid)
 				sub:CreateButton("Remove from route", function() ns.SafeCall("remove", PL.Remove, qid) end)
 			end
 		end

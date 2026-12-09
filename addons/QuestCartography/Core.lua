@@ -22,6 +22,7 @@ local DEFAULTS = {
 	allFlightPaths = false, -- plan as if every flight path of your faction were known
 	autoPrereqs = true,     -- adding a quest also adds the quests it needs first
 	skipDungeons = false,   -- leave dungeon and raid quests out of the route
+	bankItems = false,      -- objective items in your bank: a stop at a banker instead of gathering them
 	dungeonsLast = false,   -- dungeon runs (and what waits on them) at the end of the route
 	travelSpeed = 0,        -- ground speed in yards/second; 0: by level (on foot, or a mount from 40)
 	showTracker = true,     -- the on-screen route tracker
@@ -43,7 +44,10 @@ local CHAR_DEFAULTS = {
 	version = 1,
 	quests = {},    -- { { id, auto = added as a prerequisite, forQuest = the quest that needed it } }, in the order added
 	skipped = {},   -- [taskKey] = true: steps marked done by hand
+	buying = {},    -- [itemID] = true: bought at the auction house, so its objectives stay out of the route
+	bank = {},      -- [itemID] = count: objective items in your bank, as seen the last time it was open
 	taxi = {},      -- [uiMap] = { [nodeID] = true }: the flight points you know, read at flight masters (Travel.lua)
+	flightMasterOpened = false, -- a flight master's map was opened at least once: until then no flight data
 	-- route = { at, tasks = { task... }, unrouted = { task... }, cost, stats }: see Plan.lua
 	-- debug = { at, lines }: /qcart debug and the whole log, saved at logout and /reload
 }
@@ -159,6 +163,13 @@ local function DebugLines(logLines)
 	out[#out + 1] = "  enabled: " .. tostring(ns.db.enabled) .. "  WorldGazetteer: " ..
 		(api and (api.IsReady() and "ready" or "data MISSING (WorldGazetteer_Data)") or "not loaded")
 	out[#out + 1] = "  quests: " .. #ns.cdb.quests .. "  skipped steps: " .. ns.Plan.CountSkipped()
+	local buying = {}
+	for itemID in pairs(ns.cdb.buying) do buying[#buying + 1] = ns.Places.Name("item", itemID) .. " (" .. itemID .. ")" end
+	out[#out + 1] = "  buying instead of gathering: " .. (#buying > 0 and table.concat(buying, ", ") or "none")
+	local banked = {}
+	for itemID, n in pairs(ns.cdb.bank) do banked[#banked + 1] = ns.Places.Name("item", itemID) .. " x" .. n end
+	out[#out + 1] = ("  bank items: %s, bank %s; seen in the bank: %s"):format(ns.db.bankItems and "on" or "off",
+		ns.bankOpen and "open" or "closed", #banked > 0 and table.concat(banked, ", ") or "none")
 	local ok, travel = pcall(ns.Travel.Describe)
 	for _, line in ipairs(ok and travel or { "travel: " .. tostring(travel) }) do out[#out + 1] = "  " .. line end
 	local ok2, plan = pcall(ns.Plan.Describe)

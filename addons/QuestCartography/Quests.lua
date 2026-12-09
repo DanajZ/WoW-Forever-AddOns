@@ -46,6 +46,59 @@ function Q.Get(id)
 	return api and id and api.Get("quest", id) or nil
 end
 
+-- Items you chose to buy (at the auction house) instead of gathering: their objectives stay out
+-- of the route. Per character, by item, so every quest that needs the item follows.
+function Q.Buying(itemID)
+	return ns.cdb and ns.cdb.buying and ns.cdb.buying[itemID] and true or false
+end
+
+-- Whether an item can be traded, so bought at the auction house: not soulbound when picked up and
+-- not a quest item (WorldGazetteer's bind: 1 on pickup, 2 on equip, 3 on use, 4 quest item; the
+-- client's GetItemInfo bindType uses the same numbers)
+function Q.Tradeable(itemID)
+	local api = API()
+	local item = api and api.Get("item", itemID)
+	local bind = item and (item.bind or 0)
+	if not bind and C_Item and C_Item.GetItemInfo then
+		bind = select(14, C_Item.GetItemInfo(itemID))
+	end
+	if not bind then return false end   -- unknown: don't offer it
+	return bind ~= 1 and bind ~= 4
+end
+
+-- How many of an item are in your bank (0 with the option off). The client may only know while
+-- the bank is open, so what it held when it was last open (ns.cdb.bank, Plan.lua) counts too.
+function Q.BankCount(itemID)
+	if not (ns.db and ns.db.bankItems) then return 0 end
+	local live = 0
+	if C_Item and C_Item.GetItemCount then
+		local ok, all = pcall(C_Item.GetItemCount, itemID, true)
+		local ok2, bags = pcall(C_Item.GetItemCount, itemID)
+		if ok and ok2 and all and bags then live = math.max(all - bags, 0) end
+	end
+	if ns.bankOpen then return live end
+	return math.max(live, ns.cdb and ns.cdb.bank and ns.cdb.bank[itemID] or 0)
+end
+
+local function BagCount(itemID)
+	return C_Item and C_Item.GetItemCount and C_Item.GetItemCount(itemID) or 0
+end
+
+-- The items a quest asks for (not the ones it hands you): { { id, count, name, tradeable } }
+function Q.ItemObjectives(id)
+	local r = Q.Get(id)
+	local out = {}
+	if not r then return out end
+	local provided = {}
+	for _, row in ipairs(Pairs(r.srcitem)) do provided[row[1]] = true end
+	for _, row in ipairs(Pairs(r.item)) do
+		if not provided[row[1]] then
+			out[#out + 1] = { id = row[1], count = row[2] or 1, name = P.Name("item", row[1]), tradeable = Q.Tradeable(row[1]) }
+		end
+	end
+	return out
+end
+
 function Q.Name(id)
 	local r = Q.Get(id)
 	if r and r.n then return r.n end
@@ -539,7 +592,24 @@ function Q.Tasks(id, here)
 	end
 	for _, row in ipairs(Pairs(r.item)) do
 		local itemID, count = row[1], row[2] or 1
-		if not provided[itemID] then
+		-- some in the bank: a stop at a banker (placed by the planner like a purchase); enough there
+		-- and nothing else is needed
+		local banked = not provided[itemID] and Q.BankCount(itemID) or 0
+		local short = count - BagCount(itemID)
+		if banked > 0 and short > 0 then
+			local name = P.Name("item", itemID)
+			local take = math.min(banked, short)
+			tasks[#tasks + 1] = { kind = "objective", bank = true, label = "Take " .. name .. (take > 1 and (" x" .. take) or "") .. " from the bank",
+				obj = { type = "item", id = itemID, count = count, name = name } }
+		end
+		-- nothing more when the bank covers it or the quest hands it to you
+		local needed = not provided[itemID] and not (banked > 0 and banked >= short)
+		if needed and Q.Buying(itemID) and Q.Tradeable(itemID) then
+			-- placed by the planner at the auction house that costs the route the least (Plan.lua)
+			local name = P.Name("item", itemID)
+			tasks[#tasks + 1] = { kind = "objective", buy = true, label = "Buy " .. name .. (count > 1 and (" x" .. count) or "") .. " at the auction house",
+				obj = { type = "item", id = itemID, count = count, name = name } }
+		elseif needed then
 			local name = P.Name("item", itemID)
 			local sources, questOnly, vendors = ItemSources(itemID)
 			local place, whyNot, inside = nil, "no known source", nil
@@ -583,7 +653,9 @@ function Q.Tasks(id, here)
 	local n = 0
 	for _, t in ipairs(tasks) do
 		t.quest = id
-		if t.kind == "objective" then
+		if t.bank then
+			t.key = id .. ":bank" .. t.obj.id
+		elseif t.kind == "objective" then
 			n = n + 1
 			t.key = id .. ":o" .. n
 		else
@@ -667,6 +739,8 @@ function Q.TaskDone(task)
 	local id = task.quest
 	if Q.IsCompleted(id) and not Q.InLog(id) and not Q.IsRepeatable(id) then return true end
 	if task.kind == "turnin" then return false end
+	-- a bank stop: done once there's nothing more to take out, or you have them all
+	if task.bank then return BagCount(task.obj.id) >= task.obj.count or Q.BankCount(task.obj.id) == 0 end
 	if Q.InLog(id) then
 		if task.kind == "pickup" then return true end
 		if Q.ReadyToTurnIn(id) then return true end
