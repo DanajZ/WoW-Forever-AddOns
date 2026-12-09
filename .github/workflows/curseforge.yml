@@ -5,6 +5,11 @@ name: CurseForge upload
 # addon's "## X-Curse-Project-ID" TOC line. The release notes come from
 # curseforge/<Name>/release-notes.md. Needs the CF_API_KEY repository secret.
 #
+# CurseForge stores relations (dependencies) per file, so each upload sends them from
+# curseforge/<Name>/relations.json, a list of { "slug": ..., "type": ... } with type
+# requiredDependency, optionalDependency, embeddedLibrary, tool or incompatible. The slug is
+# the project's URL name (curseforge.com/wow/addons/<slug>). No file: no relations.
+#
 # Run it by hand (Actions > CurseForge upload > Run workflow) to print CurseForge's game
 # versions; that never uploads anything.
 
@@ -81,13 +86,23 @@ jobs:
           $zip = "dist/$name-$version.zip"
 
           $releaseType = if ($version -match 'alpha') { 'alpha' } elseif ($version -match 'beta') { 'beta' } else { 'release' }
-          @{
+          $metadata = @{
             changelog     = $notes
             changelogType = 'markdown'
             displayName   = "$title $version"
             gameVersions  = @($gv | ForEach-Object id)
             releaseType   = $releaseType
-          } | ConvertTo-Json -Depth 4 | Set-Content metadata.json -Encoding utf8NoBOM
+          }
+          $relationsFile = "curseforge/$name/relations.json"
+          if (Test-Path $relationsFile) {
+            $projects = @(foreach ($r in (Get-Content $relationsFile -Raw | ConvertFrom-Json)) {
+              if (-not $r.slug -or -not $r.type) { throw "$relationsFile`: every entry needs slug and type." }
+              @{ slug = "$($r.slug)"; type = "$($r.type)" }
+            })
+            $metadata.relations = @{ projects = $projects }
+            Write-Host "Relations: $(($projects | ForEach-Object { "$($_.slug) ($($_.type))" }) -join ', ')"
+          }
+          $metadata | ConvertTo-Json -Depth 5 | Set-Content metadata.json -Encoding utf8NoBOM
 
           Write-Host "Uploading $zip to project $projectId as $releaseType for $env:GAME_VERSION"
           curl.exe --fail-with-body -sS -H "X-Api-Token: $env:CF_API_KEY" `

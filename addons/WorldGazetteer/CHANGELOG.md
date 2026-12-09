@@ -1,5 +1,6 @@
 # World Gazetteer changelog (formerly ForeverDB)
 
+- Everloot drop rates refreshed. CurseForge uploads now declare World Gazetteer Data as a required dependency (`curseforge/WorldGazetteer/relations.json`).
 - Fix (data): Ever After (82062) again has its quest giver, the Rugged Traveler, and is marked as set inside Blackrock Depths. A data refresh had dropped the hand-made fix, so Quest Cartography sent you to the Rugged Traveler in Burning Steppes instead of the BRD run. Everloot drop rates refreshed (as of 2026-12-08).
 - The minimap button, Alt-click on items and Show in World Gazetteer in portrait menus are now off on a fresh install; turn them on in `/gaz options`. Players who already use World Gazetteer keep their settings.
 - Tooltips on Forever drop rates now end with Everloot's credit line, "Data from Everloot (https://everloot.app), CC BY-SA 4.0.", as Everloot's data policy asks wherever its data appears.
