@@ -22,4 +22,5 @@ Tracker.lua
 MapOverlay.lua
 Window.lua
 WorldGazetteer.lua
+QuestMenus.lua
 Options.lua

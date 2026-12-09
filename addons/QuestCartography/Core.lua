@@ -36,6 +36,7 @@ local DEFAULTS = {
 	minimapStep = true,     -- the next step on the minimap
 	minimapDots = true,     -- the current step's spawns on the minimap
 	dbButtons = true,       -- Add to Quest Route buttons on WorldGazetteer pages
+	questMenus = false,     -- Add to / Remove from Quest Route in the quest log's and quest tracker's right-click menus
 	-- trackerPoint = { point, x, y }: where the tracker was dragged to
 }
 
@@ -309,6 +310,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
 	elseif event == "PLAYER_LOGIN" then
 		ns.SafeCall("options", ns.Options.Init)
 		ns.SafeCall("worldgazetteer", ns.RegisterWithWorldGazetteer)
+		ns.SafeCall("quest menus", ns.QuestMenus.Init)
 		ns.SafeCall("tracker", ns.Tracker.Init)
 		ns.SafeCall("map overlay", ns.MapOverlay.Init)
 		ns.SafeCall("plan", ns.Plan.Init)
