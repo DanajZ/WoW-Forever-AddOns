@@ -1,5 +1,6 @@
 # Gilt Edge changelog (formerly ForeverUI)
 
+- World map NPC icons refreshed (`Data/MapNPCs.lua`).
 - Every module now starts off, so a fresh install changes nothing until you turn things on in `/gilt`: the reagent bag border, the Disenchant button and dragging in the bag window, bar art on bars 2-8, XP on the player frame, health text on the target and target of target, quest mob icons, the world map NPC icons and their map button, and library books. Existing installs keep their saved settings, so nothing changes for them; turn a module off in `/gilt` if you don't want it.
 - Renamed to **Gilt Edge** (was ForeverUI), with a new gilded-book icon: the AddOns list, Settings, windows, menus, tooltips and chat all use the new name. The folder is now `GiltEdge`, the saved variables `GiltEdgeDB`, and the command `/gilt` (`/fui` and the long-form command are gone). `/qmm` is gone too. Saved settings from the old folder are carried over by a one-time copy.
 - Fix: the flight progress bar cut off the time left when the destination name was long (e.g. "Brackenwall Village, Dustwallow Marsh"). A long name now drops its zone part, then gets shortened with "...", so the time always shows.
