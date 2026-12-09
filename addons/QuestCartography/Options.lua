@@ -20,6 +20,7 @@ local SPEEDS = {
 }
 
 local MAP_STEPS = { 0, 3, 5, 10, 20 }
+local CONTENT_W = 620 -- width of the scrolling part of the panel
 
 local function Rebuild()
 	ns.Travel.Reset()
@@ -45,15 +46,28 @@ local function BuildPanel()
 	end
 	panel:SetScript("OnShow", RefreshAll)
 
-	local y = -60
+	-- Everything below the title scrolls: the list is taller than the Settings window.
+	-- ScrollFrameTemplate has the thin MinimalScrollBar that Settings uses (as GiltEdge's panel).
+	local ok, scroll = pcall(CreateFrame, "ScrollFrame", nil, panel, "ScrollFrameTemplate")
+	local barShift = 0
+	if not (ok and scroll) then
+		scroll, barShift = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate"), -8
+	end
+	scroll:SetPoint("TOPLEFT", 0, -56)
+	scroll:SetPoint("BOTTOMRIGHT", -24 + barShift, 8)
+	local content = CreateFrame("Frame", nil, scroll)
+	content:SetSize(CONTENT_W, 100)
+	scroll:SetScrollChild(content)
+
+	local y = -4
 	local function Section(text)
-		local t = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+		local t = content:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 		t:SetPoint("TOPLEFT", 16, y)
 		t:SetText(text)
 		y = y - 22
 	end
 	local function Check(key, text, tip, onChange, indent)
-		local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+		local cb = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
 		cb:SetPoint("TOPLEFT", indent or 20, y)
 		local label = cb.Text or cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 		if not cb.Text then label:SetPoint("LEFT", cb, "RIGHT", 2, 0) end
@@ -79,7 +93,7 @@ local function BuildPanel()
 	end
 	local function Redraw() ns.Changed() end
 
-	local enable = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+	local enable = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
 	enable:SetPoint("TOPLEFT", 16, y)
 	local enableLabel = enable.Text or enable:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 	if not enable.Text then enableLabel:SetPoint("LEFT", enable, "RIGHT", 2, 0) end
@@ -98,7 +112,7 @@ local function BuildPanel()
 	Check("skipDungeons", "Leave out dungeon and raid quests", "Keep them in your list (marked as left out) but don't route them, for when you're questing solo. Otherwise what has to be done inside a dungeon is one step at its entrance.", Rebuild)
 	Check("bankItems", "Take quest items from your bank", "When your bank holds items a quest asks for, the route stops at a banker to take them out, instead of gathering them again. The bank is read each time you open it.", Rebuild)
 	Check("dungeonsLast", "Dungeon runs at the end", "Do all the questing outside first and save the dungeon runs, with their turn-ins and follow-up quests, for the end of the route, so you can find a group for them in one go. Quests are still picked up along the way. This can add a lot of travel when a dungeon quest sends you far away before the next run (a turn-in in Orgrimmar that unlocks another quest in the same dungeon).", Rebuild)
-	local speed = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+	local speed = CreateFrame("DropdownButton", nil, content, "WowStyle1DropdownTemplate")
 	speed:SetPoint("TOPLEFT", 26, y - 2)
 	speed:SetWidth(260)
 	speed:SetupMenu(function(_, root)
@@ -118,7 +132,7 @@ local function BuildPanel()
 	Check("trackerAttach", "Attach it below the quest tracker", "The route tracker sits right under Blizzard's quest tracker and moves down as that grows, so they never overlap. Also in the route tracker's right-click menu.",
 		function() ns.Tracker.SetAttached(ns.db.trackerAttach) end, 40)
 	Check("showMapRoute", "Route on the world map", "The line from you through the steps, bending through flight points and docks, with numbered steps.", Redraw)
-	local mapSteps = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+	local mapSteps = CreateFrame("DropdownButton", nil, content, "WowStyle1DropdownTemplate")
 	mapSteps:SetPoint("TOPLEFT", 46, y - 2)
 	mapSteps:SetWidth(240)
 	mapSteps:SetupMenu(function(_, root)
@@ -136,6 +150,7 @@ local function BuildPanel()
 	Check("minimapStep", "Next step on the minimap", "Its numbered marker, held on the minimap's edge while it's farther away.", Redraw)
 	Check("minimapDots", "Current step's spawns on the minimap", "Gold dots where its mobs or items are.", Redraw)
 	Check("dbButtons", "Buttons on World Gazetteer pages", "Add to Quest Route on quest pages, Add Its Quests on quest givers.")
+	Check("questMenus", "Right-click a quest to add or remove it", "Add to Quest Route (or Remove from Quest Route, when it's already in) in the menu you get by right-clicking a quest in the quest log or the quest tracker.")
 
 	local x = 20
 	y = y - 6
@@ -144,13 +159,14 @@ local function BuildPanel()
 		{ "Import Quest Log", function() SlashCmdList.QUESTCARTOGRAPHY("import") end },
 		{ "Recalculate Route", function() SlashCmdList.QUESTCARTOGRAPHY("route") end },
 	}) do
-		local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+		local b = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
 		b:SetText(def[1])
 		b:SetSize(b:GetTextWidth() + 30, 22)
 		b:SetPoint("TOPLEFT", x, y)
 		b:SetScript("OnClick", def[2])
 		x = x + b:GetWidth() + 8
 	end
+	content:SetHeight(-y + 22 + 16)
 
 	RefreshAll()
 	if Settings and Settings.RegisterCanvasLayoutCategory then
