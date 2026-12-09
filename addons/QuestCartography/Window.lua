@@ -117,6 +117,7 @@ local function QuestMenu(owner, id)
 	MenuUtil.CreateContextMenu(owner, function(_, root)
 		root:CreateTitle(Q.Label(id))
 		root:CreateButton("Show in World Gazetteer", function() WorldGazetteer.Open("quest", id) end)
+		ns.Tracker.AddBuyOptions(root, id)
 		root:CreateButton("Remove from route", function() ns.SafeCall("remove", PL.Remove, id) end)
 	end)
 end
