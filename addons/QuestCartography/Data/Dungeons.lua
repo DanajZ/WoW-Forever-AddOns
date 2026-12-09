@@ -43,6 +43,7 @@ ns.DUNGEONS = {
 	[2959] = { "City of Dalaran", { 1416, 8.5, 59.2 } },
 	[2970] = { "The Drowned City", { 1434, 21.2, 27.8 } },
 	[2974] = { "Blackmaw Hold", { 1447, 38.6, 33.2 } },
+	[2981] = { "Hyjal Summit", { 1446, 65.7, 49.8 } },
 	[2994] = { "Alcaz Prison", { 1445, 75.3, 14.1 } },
 	[2998] = { "Excavation Site: Wetlands", { 1437, 47.8, 56.2 } },
 	[2999] = { "Ruins of Lordaeron", { 1458, 72.4, 11.4 } },
