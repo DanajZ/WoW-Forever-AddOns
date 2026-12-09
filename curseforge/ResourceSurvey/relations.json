@@ -1,0 +1,5 @@
+[
+	{ "slug": "world-gazetteer", "type": "requiredDependency" },
+	{ "slug": "questiedb", "type": "optionalDependency" },
+	{ "slug": "auctionator", "type": "optionalDependency" }
+]

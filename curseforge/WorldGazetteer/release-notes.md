@@ -1,4 +1,4 @@
-## 1.0.1
+## 1.0.2
 
-- **Data:** Forever drop rates from Everloot refreshed (as of 2026-12-08).
-- Install World Gazetteer Data 1.0.1 too: it fixes Ever After's quest giver, set inside Blackrock Depths.
+- **Data:** Forever drop rates from Everloot refreshed.
+- CurseForge now lists World Gazetteer Data as a required dependency, so the CurseForge app installs it for you.

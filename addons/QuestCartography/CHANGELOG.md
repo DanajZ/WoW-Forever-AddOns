@@ -1,5 +1,6 @@
 # Quest Cartography changelog (formerly QuestPlanner)
 
+- Dungeon data refreshed. CurseForge uploads now declare World Gazetteer as a required dependency (`curseforge/QuestCartography/relations.json`).
 - Fix: the options panel ran off the bottom of the Settings window, hiding the last options and the Quest Route / Import Quest Log / Recalculate Route buttons. Everything below the title now scrolls.
 - Right-click a quest in the quest log or the quest tracker for **Add to Quest Route**, or **Remove from Quest Route** when it's already in the route. Off by default: turn on **Right-click a quest to add or remove it** in the options (Esc > Options > AddOns > Quest Cartography, under "Showing the route"). Shown only for quests World Gazetteer knows.
 - Flight paths: the addon can only read which flight paths you know from an open flight master's map, one continent at a time. Until it has, a walking leg now says so ("Open a flight master's map on Kalimdor once so the route can use your flight paths there"), and a character that has never opened one gets a chat message when the route is planned. Whether a flight master's map was ever opened is saved per character.

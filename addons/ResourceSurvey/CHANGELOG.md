@@ -1,5 +1,6 @@
 # Resource Survey changelog (formerly FarmPlanner)
 
+- Everloot drop rates refreshed. CurseForge uploads now declare World Gazetteer as a required dependency and QuestieDB and Auctionator as optional ones (`curseforge/ResourceSurvey/relations.json`).
 - Everything Resource Survey adds to the game's windows is now off on a fresh install: the Farm Reagents button (new option), the map tab, route and farm areas, minimap dots, nameplate icons and tooltip lines. Turn them on in `/survey options`. Players who already use Resource Survey keep their settings; the Farm Reagents button starts hidden for them too.
 - The window's credit line and the tooltips on Forever drop rates now show Everloot's credit as its data policy asks: "Data from Everloot (https://everloot.app), CC BY-SA 4.0."
 - The map tab is now called "Resource Survey" (was "Farm Plan"), and the menu entries that open it read "Show Plan on Map".
