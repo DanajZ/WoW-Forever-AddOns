@@ -1,5 +1,6 @@
 # World Gazetteer changelog (formerly ForeverDB)
 
+- Fix (data): Ever After (82062) again has its quest giver, the Rugged Traveler, and is marked as set inside Blackrock Depths. A data refresh had dropped the hand-made fix, so Quest Cartography sent you to the Rugged Traveler in Burning Steppes instead of the BRD run. Everloot drop rates refreshed (as of 2026-12-08).
 - The minimap button, Alt-click on items and Show in World Gazetteer in portrait menus are now off on a fresh install; turn them on in `/gaz options`. Players who already use World Gazetteer keep their settings.
 - Tooltips on Forever drop rates now end with Everloot's credit line, "Data from Everloot (https://everloot.app), CC BY-SA 4.0.", as Everloot's data policy asks wherever its data appears.
 - Renamed to **World Gazetteer** (was ForeverDB), with a new compass-rose icon: the AddOns list, Settings, windows, menus, tooltips and chat all use the new name. The folder is now `WorldGazetteer`, the saved variables `WorldGazetteerDB`, and the command `/gaz` (`/fdb` and the long-form command are gone). Saved settings from the old folder are carried over by a one-time copy.

@@ -1,3 +1,3 @@
-## 1.0.0
+## 1.0.1
 
-First release on CurseForge: the item, creature, quest, object, spell and zone records behind World Gazetteer.
+- **Fix:** Ever After again has its quest giver, the Rugged Traveler, and is marked as set inside Blackrock Depths, so Quest Cartography routes it as part of the BRD run instead of sending you to Burning Steppes.
