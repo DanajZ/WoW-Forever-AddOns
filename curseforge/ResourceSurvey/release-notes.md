@@ -1,4 +1,4 @@
-## 1.0.1
+## 1.0.2
 
+- **Fix:** the map tab's parchment background no longer hangs below the bottom edge of the world map.
 - **Data:** Forever drop rates from Everloot refreshed.
-- CurseForge now lists World Gazetteer as a required dependency (the CurseForge app installs it for you), and QuestieDB and Auctionator as optional ones.
