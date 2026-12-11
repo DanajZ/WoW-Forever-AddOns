@@ -1,5 +1,7 @@
 # Quest Cartography changelog (formerly QuestPlanner)
 
+- Fix: quests with a scripted event, escort or area to explore as an objective (Mother's Milk's "Milked", Missing In Action, The Fargodeep Mine, ...) went straight from pickup to turn-in. That objective now gets its own step, named the way the quest log names it, and it's ticked off from the quest log. Inside a dungeon quest's zone it joins that dungeon's run ("Run Blackrock Spire: Milked"); elsewhere it's a step at the quest giver, since the data has no location for it.
+
 - Dungeon data refreshed. CurseForge uploads now declare World Gazetteer as a required dependency (`curseforge/QuestCartography/relations.json`).
 - Fix: the options panel ran off the bottom of the Settings window, hiding the last options and the Quest Route / Import Quest Log / Recalculate Route buttons. Everything below the title now scrolls.
 - Right-click a quest in the quest log or the quest tracker for **Add to Quest Route**, or **Remove from Quest Route** when it's already in the route. Off by default: turn on **Right-click a quest to add or remove it** in the options (Esc > Options > AddOns > Quest Cartography, under "Showing the route"). Shown only for quests World Gazetteer knows.

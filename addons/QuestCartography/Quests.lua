@@ -99,6 +99,21 @@ function Q.ItemObjectives(id)
 	return out
 end
 
+-- The label of a quest's event objective (a scripted event, an escort or an area to explore:
+-- SpecialFlags 2), or nil when it has none. The quest log shows it as its own line, the EndText
+-- ("Milked"); without one, the first sentence of the objectives text stands in.
+local EVENT_FLAG = 2
+function Q.EventObjective(r)
+	if not (r and r.sflags and bit.band(r.sflags, EVENT_FLAG) ~= 0) then return nil end
+	if type(r.endt) == "string" and r.endt ~= "" then return r.endt end
+	local text = type(r.obj) == "string" and r.obj:match("^%s*([^%.!\n]+)")
+	if text and #text > 0 then
+		if #text > 70 then text = text:sub(1, 67) .. "..." end
+		return text
+	end
+	return "Complete the quest's event"
+end
+
 function Q.Name(id)
 	local r = Q.Get(id)
 	if r and r.n then return r.n end
@@ -641,8 +656,13 @@ function Q.Tasks(id, here)
 	if type(r.rrep) == "table" and r.rrep[1] then
 		Note("Reputation objective with " .. P.Name("faction", r.rrep[1]) .. ": no location")
 	end
-	if #AsList(r.kill) + #AsList(r.item) == 0 and r.ot and #r.ot > 0 and #AsList(r.cast) == 0 then
-		-- objectives the database has only as text (explore an area, an event)
+	local event = Q.EventObjective(r)
+	if event then
+		-- a scripted event or an area to explore (Mother's Milk: get poisoned by Mother Smolderweb),
+		-- on top of any kills and items: the quest log has it as its own line, so it's tracked there
+		Unplaced(event, { type = "event", name = r.endt ~= "" and r.endt or nil, count = 1 }, "no location")
+	elseif #AsList(r.kill) + #AsList(r.item) == 0 and r.ot and #r.ot > 0 and #AsList(r.cast) == 0 then
+		-- objectives the database has only as text
 		Unplaced(tostring(r.ot[1]), nil, "no location")
 	end
 
@@ -678,6 +698,15 @@ local function LogObjective(task)
 		for _, o in ipairs(objectives) do
 			if o.text and o.text:lower():find(name, 1, true) then return o end
 		end
+	end
+	-- an event objective (Q.EventObjective) without a name match: the log's line that is none of
+	-- the kinds the database lists (its type is "event" or "log", depending on the client)
+	if task.obj.type == "event" then
+		local listed = { monster = true, item = true, object = true, reputation = true, spell = true }
+		for _, o in ipairs(objectives) do
+			if not listed[o.type] then return o end
+		end
+		return nil
 	end
 	-- by order among the objectives of the same type
 	local nth = 0
