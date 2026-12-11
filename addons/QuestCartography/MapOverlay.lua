@@ -1,11 +1,11 @@
 local _, ns = ...
 
 -- The route on the world map, on whatever map is open (zone or continent):
---   a flight-path line from you through the steps still to do, bending through the flight
---   points and docks the route uses, each step as a numbered POI button like Blizzard's quest
+--   a flight-path line from you to the current step, bending through the flight points and
+--   docks its leg uses, each step still to do as a numbered POI button like Blizzard's quest
 --   POIs (click: waypoint), and the current step's area (where its mobs or items spawn).
--- On the minimap: the next step's POI (held on the edge while it's farther away) and the
--- current step's spawns as dots.
+-- On the minimap: the next step's POI (held on the edge while it's farther away), the
+-- current step's spawns as dots, and (opt-in) the line to the current step.
 --
 -- Taint (see CLAUDE.md): no data provider, and the map is never opened or switched from here.
 -- Everything is drawn on a frame parented to the map's canvas and redrawn from hooksecurefunc /
@@ -289,7 +289,8 @@ function MO.Draw()
 	end
 	if not ns.db.showMapRoute then return end
 
-	-- the line: you -> each step still to do, through the flight points and docks of each leg
+	-- the line: you -> the current step, through the flight points and docks of its leg; a marker on
+	-- each step still to do
 	local px, py
 	local pos = C_Map.GetPlayerMapPosition(mapID, "player")
 	if pos then px, py = pos:GetXY() end
@@ -301,7 +302,9 @@ function MO.Draw()
 		if limit > 0 and shown >= limit then break end
 		if not step.done then
 			shown = shown + 1
-			local leg = PL.StepLeg(i)
+			-- the line only to the current step: later legs often walk back over the same ground
+			-- and read as a second way to go (or as where you've been)
+			local leg = (i == s.current) and PL.StepLeg(i)
 			-- each part through its bends (the zone crossings a walk goes through)
 			for _, part in ipairs(leg and leg.parts or {}) do
 				local pts = part.points or { part.from, part.to }
@@ -312,7 +315,7 @@ function MO.Draw()
 				end
 			end
 			local nx, ny = ProjectPlace(mapID, step.place, step.w)
-			if not (leg and #leg.parts > 0) and nx and prevX then AddLine(prevX, prevY, nx, ny) end
+			if i == s.current and not (leg and #leg.parts > 0) and nx and prevX then AddLine(prevX, prevY, nx, ny) end
 			if nx then
 				prevX, prevY = nx, ny
 				-- steps at (nearly) the same spot share the earliest one's marker: a later step's
@@ -351,9 +354,44 @@ local MINIMAP_MAX_DOTS = 100
 local MINIMAP_INTERVAL = 0.1
 local MINIMAP_POI_SCALE = 0.8
 local MINIMAP_EDGE_ALPHA = 0.8
+local MINIMAP_LINE_PX = 10
 local mmLayer, mmMarker
 local mmDots, mmPoints = {}, {}
+local mmLines, mmPath = {}, {}  -- the current leg's segments: { { a, b } } in world positions
 local mmStep                    -- { step, w }
+
+-- The part of segment (x1, y1)-(x2, y2) inside the minimap, centered on 0, 0 (nil: none of it)
+local function ClipSegment(x1, y1, x2, y2, r, square)
+	local dx, dy = x2 - x1, y2 - y1
+	local t0, t1 = 0, 1
+	if square then
+		-- Liang-Barsky against the box -r..r
+		for _, e in ipairs({ { -dx, x1 + r }, { dx, r - x1 }, { -dy, y1 + r }, { dy, r - y1 } }) do
+			local p, q = e[1], e[2]
+			if p == 0 then
+				if q < 0 then return nil end
+			else
+				local t = q / p
+				if p < 0 then t0 = math.max(t0, t) else t1 = math.min(t1, t) end
+			end
+		end
+	else
+		local a = dx * dx + dy * dy
+		local b = 2 * (x1 * dx + y1 * dy)
+		local c = x1 * x1 + y1 * y1 - r * r
+		if a == 0 then
+			if c > 0 then return nil end
+		else
+			local disc = b * b - 4 * a * c
+			if disc < 0 then return nil end
+			local root = math.sqrt(disc)
+			t0 = math.max(t0, (-b - root) / (2 * a))
+			t1 = math.min(t1, (-b + root) / (2 * a))
+		end
+	end
+	if t0 >= t1 then return nil end
+	return x1 + dx * t0, y1 + dy * t0, x1 + dx * t1, y1 + dy * t1
+end
 
 local function MinimapYards()
 	if C_Minimap and C_Minimap.GetViewRadius then
@@ -385,7 +423,7 @@ local function MinimapLayer()
 end
 
 function MO.UpdateMinimap()
-	local used, stepShown = 0, false
+	local used, usedLine, stepShown = 0, 0, false
 	local me
 	if Minimap:IsVisible() then
 		local wx, wy, _, cont = UnitPosition("player")
@@ -403,6 +441,35 @@ function MO.UpdateMinimap()
 			local dx, dy = (me.y - p.y) / view, (p.x - me.x) / view
 			if facing then dx, dy = dx * cos + dy * sin, -dx * sin + dy * cos end
 			return dx * halfW, dy * halfH
+		end
+		-- the line to the current step; its first segment starts at your arrow, not where you were
+		-- when the leg was last planned
+		local square = IsSquareMinimap()
+		for k, seg in ipairs(mmPath) do
+			local a, b = seg[1], seg[2]
+			if a.c == me.c and b.c == me.c then
+				local ax, ay = 0, 0
+				if k > 1 then ax, ay = Offset(a) end
+				local bx, by = Offset(b)
+				local x1, y1, x2, y2 = ClipSegment(ax, ay, bx, by, radius, square)
+				if x1 then
+					usedLine = usedLine + 1
+					local line = mmLines[usedLine]
+					if not line then
+						line = MinimapLayer():CreateLine(nil, "ARTWORK")
+						if C_Texture.GetAtlasInfo("_UI-Taxi-Line-horizontal") then
+							line:SetAtlas("_UI-Taxi-Line-horizontal")
+						else
+							line:SetTexture("Interface\\TaxiFrame\\UI-Taxi-Line")
+						end
+						line:SetThickness(MINIMAP_LINE_PX)
+						mmLines[usedLine] = line
+					end
+					line:SetStartPoint("CENTER", Minimap, x1, y1)
+					line:SetEndPoint("CENTER", Minimap, x2, y2)
+					line:Show()
+				end
+			end
 		end
 		local limit = (radius - MINIMAP_DOT / 2) ^ 2
 		for _, p in ipairs(mmPoints) do
@@ -444,11 +511,13 @@ function MO.UpdateMinimap()
 		end
 	end
 	for i = used + 1, #mmDots do mmDots[i]:Hide() end
+	for i = usedLine + 1, #mmLines do mmLines[i]:Hide() end
 	if mmMarker and not stepShown then mmMarker:Hide() end
 end
 
 local function RebuildMinimap()
 	wipe(mmPoints)
+	wipe(mmPath)
 	mmStep = nil
 	local s = ns.Enabled() and PL.State()
 	local cur = s and s.current and s.steps[s.current]
@@ -457,8 +526,16 @@ local function RebuildMinimap()
 			for _, p in ipairs(MO.StepPoints(cur)) do mmPoints[#mmPoints + 1] = p.w end
 		end
 		if ns.db.minimapStep and cur.w then mmStep = { step = cur, w = cur.w } end
+		if ns.db.minimapRoute and s.leg then
+			for _, part in ipairs(s.leg.parts) do
+				local pts = part.points or { part.from, part.to }
+				for k = 1, #pts - 1 do
+					if pts[k] and pts[k + 1] then mmPath[#mmPath + 1] = { pts[k], pts[k + 1] } end
+				end
+			end
+		end
 	end
-	MinimapLayer():SetShown(#mmPoints > 0 or mmStep ~= nil)
+	MinimapLayer():SetShown(#mmPoints > 0 or #mmPath > 0 or mmStep ~= nil)
 	MO.UpdateMinimap()
 end
 
