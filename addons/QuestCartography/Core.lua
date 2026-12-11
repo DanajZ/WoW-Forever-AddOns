@@ -35,6 +35,7 @@ local DEFAULTS = {
 	showMapAreas = true,    -- the current step's area on the world map
 	minimapStep = true,     -- the next step on the minimap
 	minimapDots = true,     -- the current step's spawns on the minimap
+	minimapRoute = false,   -- the line to the current step on the minimap
 	dbButtons = true,       -- Add to Quest Route buttons on WorldGazetteer pages
 	questMenus = false,     -- Add to / Remove from Quest Route in the quest log's and quest tracker's right-click menus
 	-- trackerPoint = { point, x, y }: where the tracker was dragged to

@@ -1,3 +1,4 @@
-## 1.2.2
+## 1.3.0
 
-- **Fix:** quests whose objective is a scripted event, an escort or an area to explore (Mother's Milk, Missing In Action, The Fargodeep Mine, ...) went straight from pickup to turn-in. That objective now gets its own route step, named the way the quest log names it, and it's ticked off from the quest log. In a dungeon quest it joins that dungeon's run ("Run Blackrock Spire: Milked"); elsewhere it's a step at the quest giver.
+- **New:** the route line can also be shown on the minimap, from your arrow to your current step, through the same flight points, docks and zone crossings as the world map line, cut off at the minimap's edge. Off by default: turn on **Route line on the minimap** in the options (Esc > Options > AddOns > Quest Cartography, under "Showing the route").
+- **Fix:** the route line on the world map ran through every step, so a later leg that walks back over the same ground looked like a second way to go, or like where you'd been. The line now goes only from you to your current step; the steps after it keep their numbered markers.

@@ -1,5 +1,7 @@
 # Quest Cartography changelog (formerly QuestPlanner)
 
+- The route line can also be shown on the minimap: from your arrow to your current step, through the flight points, docks and zone crossings the world map line uses, cut off at the minimap's edge. Off by default: turn on **Route line on the minimap** in the options (Esc > Options > AddOns > Quest Cartography, under "Showing the route").
+- Fix: the route line on the world map drew every leg equally bright, so a later leg that walks back over the same ground (out to the Plaguelands, then back south toward a flight path) looked like a second way to go. The line now goes only from you to your current step; the steps after it keep their numbered markers.
 - Fix: quests with a scripted event, escort or area to explore as an objective (Mother's Milk's "Milked", Missing In Action, The Fargodeep Mine, ...) went straight from pickup to turn-in. That objective now gets its own step, named the way the quest log names it, and it's ticked off from the quest log. Inside a dungeon quest's zone it joins that dungeon's run ("Run Blackrock Spire: Milked"); elsewhere it's a step at the quest giver, since the data has no location for it.
 
 - Dungeon data refreshed. CurseForge uploads now declare World Gazetteer as a required dependency (`curseforge/QuestCartography/relations.json`).
