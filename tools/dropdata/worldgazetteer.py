@@ -999,7 +999,9 @@ def _ObjectiveReport(stored):
 				found.append((ItemPlace(items[i]), (Get("I", items[i]) or {}).get("n", items[i])))
 		for spell in q.get("cast") or []:
 			found.append((None, f"cast {spell}"))
-		if not kill and not items and q.get("ot") and not q.get("cast"):
+		if (q.get("sflags") or 0) & 2:  # an event, escort or area to explore (Q.EventObjective)
+			found.append((None, "event"))
+		elif not kill and not items and q.get("ot") and not q.get("cast"):
 			found.append((None, "text only"))
 		for where, what in found:
 			kind = where or fallback
