@@ -1,5 +1,6 @@
 # World Gazetteer changelog (formerly ForeverDB)
 
+- New option **Mark completed quests** (off by default; turn it on in `/gaz options`): quests this character has turned in get a green check on their icon in the results list, in quest rows on every page and on the quest page, plus a "Completed" line on the quest page and in its tooltip.
 - Everloot drop rates refreshed. CurseForge uploads now declare World Gazetteer Data as a required dependency (`curseforge/WorldGazetteer/relations.json`).
 - Fix (data): Ever After (82062) again has its quest giver, the Rugged Traveler, and is marked as set inside Blackrock Depths. A data refresh had dropped the hand-made fix, so Quest Cartography sent you to the Rugged Traveler in Burning Steppes instead of the BRD run. Everloot drop rates refreshed (as of 2026-12-08).
 - The minimap button, Alt-click on items and Show in World Gazetteer in portrait menus are now off on a fresh install; turn them on in `/gaz options`. Players who already use World Gazetteer keep their settings.

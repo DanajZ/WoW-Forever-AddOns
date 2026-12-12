@@ -227,6 +227,21 @@ local function OnItemTooltip(tooltip, data)
 end
 
 ---------------------------------------------------------------------------
+-- Completed quests: redraw the checks after a turn-in or when the option changes
+---------------------------------------------------------------------------
+function I.RefreshQuestStatus()
+	ns.Results.Refresh()
+	ns.Pages.RefreshQuestStatus()
+end
+
+local questEvents = CreateFrame("Frame")
+questEvents:SetScript("OnEvent", function()
+	if not ns.db.questStatus then return end
+	-- the completed flag can lag the event slightly
+	C_Timer.After(1, function() ns.SafeCall("quest status", I.RefreshQuestStatus) end)
+end)
+
+---------------------------------------------------------------------------
 -- Options panel (Esc > Options > AddOns > WorldGazetteer)
 ---------------------------------------------------------------------------
 local function BuildPanel()
@@ -277,6 +292,8 @@ local function BuildPanel()
 	Check("dropTooltip", "Drops in creature tooltips", "Adds a creature's most likely drops to its tooltip.")
 	Check("deTooltip", "Disenchant results in item tooltips",
 		"Adds what an item disenchants into, with the chance of each result, to its tooltip.")
+	Check("questStatus", "Mark completed quests", "Puts a check on quests this character has already turned in, in the results list, on pages and in tooltips.",
+		I.RefreshQuestStatus)
 
 	local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
 	open:SetSize(160, 22)
@@ -301,6 +318,7 @@ function ns.OnLogin()
 	ns.SafeCall("options panel", BuildPanel)
 	ns.SafeCall("minimap button", I.UpdateMinimapButton)
 	ns.SafeCall("alt-click hooks", HookAltClick)
+	pcall(questEvents.RegisterEvent, questEvents, "QUEST_TURNED_IN")
 
 	local compartment = rawget(_G, "AddonCompartmentFrame")
 	if compartment and compartment.RegisterAddon then

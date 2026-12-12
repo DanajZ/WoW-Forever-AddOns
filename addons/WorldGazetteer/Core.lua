@@ -13,6 +13,7 @@ local DEFAULTS = {
 	dropTooltip = false,    -- a creature's best drops in its tooltip
 	deTooltip = false,      -- what an item disenchants into, in its tooltip
 	altClickItem = false,   -- alt-click an item (bags, chat links, loot, ...) opens its page
+	questStatus = false,    -- a check on quests this character has completed
 	window = {},            -- point, x, y
 	lastKind = "item",      -- tab the window opens on
 	sorts = {},             -- [kind] = { field, desc }

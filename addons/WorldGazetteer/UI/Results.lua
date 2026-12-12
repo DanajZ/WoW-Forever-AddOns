@@ -196,6 +196,7 @@ local function SetupRow(row)
 	row.Skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
 	row.Skull:SetSize(12, 12)
 	row.Skull:SetPoint("BOTTOMRIGHT", row.Icon, "BOTTOMRIGHT", 4, -3)
+	row.Check = U.QuestCheck(row, row.Icon, 12)
 	row.cells = {}
 	row:SetScript("OnEnter", RowEnter)
 	row:SetScript("OnLeave", RowLeave)
@@ -225,6 +226,7 @@ local function InitRow(row, n)
 	row.Icon:SetTexture(U.Icon(kind, id))
 	local elite = kind == "npc" and index:Value(pos, "rank") > 0
 	row.Skull:SetShown(elite)
+	row.Check:SetShown(kind == "quest" and U.QuestDone(id))
 	for i, l in ipairs(layout) do
 		local c = Cell(row, i)
 		c:ClearAllPoints()
