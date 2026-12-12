@@ -144,6 +144,34 @@ function U.Icon(kind, id)
 	return def and def.icon or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
+---------------------------------------------------------------------------
+-- Completed quests (the "Mark completed quests" option)
+---------------------------------------------------------------------------
+U.COMPLETED = COMPLETE or "Completed"
+
+-- Whether this character has turned the quest in; always false while the option is off
+function U.QuestDone(questID)
+	if not (ns.db and ns.db.questStatus and questID) then return false end
+	local api = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
+	if not api then return false end
+	local ok, done = pcall(api, questID)
+	if not ok then
+		ns.Error("IsQuestFlaggedCompleted", done)
+		return false
+	end
+	return done == true
+end
+
+-- The objective tracker's completed check, over the bottom-right corner of an icon (hidden)
+function U.QuestCheck(parent, icon, size)
+	local check = parent:CreateTexture(nil, "OVERLAY", nil, 2)
+	U.SetAtlas(check, "ui-questtracker-tracker-check", "Interface\\RaidFrame\\ReadyCheck-Ready")
+	check:SetSize(size, size)
+	check:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", size / 3, -size / 4)
+	check:Hide()
+	return check
+end
+
 -- A zone index value -> name ("" for none; quests use 32768+ for quest categories)
 function U.ZoneName(value)
 	if not value or value == 0 or value >= 32768 then return "" end
@@ -180,6 +208,7 @@ function Tip.quest(tip, id, r)
 	GameTooltip_SetTitle(tip, r.n)
 	GameTooltip_AddHighlightLine(tip, ("%s %s  ·  %s %d"):format(LEVEL or "Level", (r.lvl and r.lvl > 0) and r.lvl or "?",
 		"Requires", r.rl or 0))
+	if U.QuestDone(id) then GameTooltip_AddColoredLine(tip, U.COMPLETED, GREEN_FONT_COLOR) end
 	if r.zone and r.zone > 0 then GameTooltip_AddNormalLine(tip, U.ZoneName(r.zone)) end
 	local text = U.QuestText(r.obj)
 	if text then

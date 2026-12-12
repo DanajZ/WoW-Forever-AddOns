@@ -308,6 +308,8 @@ local function Debug()
 	end
 	print("  extensions:", #ext > 0 and table.concat(ext, ", ") or "none")
 	if ns.UI and ns.UI.Debug then print("  ui:", ns.UI.Debug()) end
+	local qapi = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
+	print("  completed quests:", ns.db.questStatus and "marked" or "off", qapi and "" or "(IsQuestFlaggedCompleted missing)")
 	print("  last error:", ns.lastError or "none")
 	for i = math.max(1, #ns.log - 9), #ns.log do print("   ", ns.log[i]) end
 end

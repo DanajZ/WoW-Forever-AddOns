@@ -1,4 +1,3 @@
-## 1.0.2
+## 1.1.0
 
-- **Data:** Forever drop rates from Everloot refreshed.
-- CurseForge now lists World Gazetteer Data as a required dependency, so the CurseForge app installs it for you.
+- **New option: Mark completed quests** (off by default; turn it on in `/gaz options`). Quests your character has already turned in get a green check on their icon in the results list, in quest lists on every page and on the quest page itself. The quest page and the quest's tooltip also say "Completed".

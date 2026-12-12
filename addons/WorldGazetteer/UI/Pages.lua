@@ -110,6 +110,7 @@ local function AcquireRow()
 		r.Skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
 		r.Skull:SetSize(12, 12)
 		r.Skull:SetPoint("BOTTOMRIGHT", r.Icon, "BOTTOMRIGHT", 4, -3)
+		r.Check = U.QuestCheck(r, r.Icon, 12)
 		r.Extra = r:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 		r.Extra:SetPoint("RIGHT", -PAD, 0)
 		r.Extra:SetJustifyH("RIGHT")
@@ -136,6 +137,8 @@ function B:Row(icon, text, extra, onClick, onEnter, elite)
 	r.Icon:SetTexture(icon)
 	r.Icon:SetShown(icon ~= nil)
 	r.Skull:SetShown(elite and true or false)
+	r.questID = nil
+	r.Check:Hide()
 	r.Name:SetText(text)
 	r.Extra:SetText(extra or "")
 	r.onClick, r.onEnter = onClick, onEnter
@@ -163,10 +166,15 @@ function B:Link(kind, id, extra, note)
 		local pos = index and index:Find(id)
 		elite = pos and index:Value(pos, "rank") > 0
 	end
-	return self:Row(U.Icon(kind, id), name, extra, function(button)
+	local row = self:Row(U.Icon(kind, id), name, extra, function(button)
 		if kind == "item" and U.ItemModifiedClick(id) then return end
 		if Pages.onOpen then Pages.onOpen(kind, id, button) end
-	end, function(row) U.ShowTooltip(row, kind, id) end, elite)
+	end, function(r) U.ShowTooltip(r, kind, id) end, elite)
+	if kind == "quest" then
+		row.questID = id
+		row.Check:SetShown(U.QuestDone(id))
+	end
+	return row
 end
 
 function B:More(count)
@@ -237,6 +245,7 @@ local function BuildHeader()
 	-- 46x45 frame art around a 45x45 icon, scaled to 40
 	header.Border:SetSize(41, 40)
 	header.Border:SetPoint("TOPLEFT")
+	header.Check = U.QuestCheck(header, header.Icon, 18)
 	U.SetAtlas(header.Border, "UI-HUD-ActionBar-IconFrame", "Interface\\Buttons\\UI-Quickslot2")
 	if U.HasAtlas("UI-HUD-ActionBar-IconFrame-Mouseover") then
 		header:SetHighlightAtlas("UI-HUD-ActionBar-IconFrame-Mouseover")
@@ -275,6 +284,7 @@ local function Head(kind, id, title, ...)
 	header:SetPoint("TOPLEFT", PAD, y)
 	header.kind, header.id = kind, id
 	header.Icon:SetTexture(U.Icon(kind, id))
+	header.Check:SetShown(kind == "quest" and U.QuestDone(id))
 	header.Title:SetWidth(width - PAD * 2 - 52)
 	header.Title:SetText(title)
 	header.Sub:SetWidth(width - PAD * 2 - 52)
@@ -574,7 +584,8 @@ function Render.quest(id, r)
 	end
 	Head("quest", id, ((r.lvl and r.lvl > 0) and ("[" .. r.lvl .. "] ") or "") .. r.n,
 		Join("  ·  ", "Requires level " .. (r.rl or 0), U.SIDE[r.side or 0], QUEST_TYPE[r.type or 0]),
-		r.zone and r.zone > 0 and U.ZoneName(r.zone) or nil)
+		r.zone and r.zone > 0 and U.ZoneName(r.zone) or nil,
+		U.QuestDone(id) and GREEN_FONT_COLOR:WrapTextInColorCode(U.COMPLETED) or nil)
 	return true
 end
 
@@ -863,6 +874,17 @@ function Pages.Create(parent)
 	scroll:SetScrollChild(content)
 	BuildHeader()
 	return frame
+end
+
+-- Updates the completed checks on the page shown (after a turn-in or the option changing),
+-- without rebuilding it; the quest page's "Completed" line waits for the next time it opens
+function Pages.RefreshQuestStatus()
+	if not (frame and frame:IsVisible()) then return end
+	for i = 1, nr or 0 do
+		local r = rows[i]
+		if r.questID then r.Check:SetShown(U.QuestDone(r.questID)) end
+	end
+	if header:IsShown() then header.Check:SetShown(header.kind == "quest" and U.QuestDone(header.id)) end
 end
 
 -- Renders kind/id's page. Returns false when there's no such entry.
