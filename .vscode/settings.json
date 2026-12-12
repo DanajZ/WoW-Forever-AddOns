@@ -225,7 +225,14 @@
         "DirtiableMixin",
         "GenerateClosure",
         "PaperDollItemSlotButton_Update",
-        "DELETE"
+        "DELETE",
+        "NONE",
+        "MinimalSliderWithSteppersMixin",
+        "CreateMinimalSliderFormatter",
+        "HUD_EDIT_MODE_RESET_POSITION",
+        "HUD_EDIT_MODE_INSTRUCTIONS_CLICK_TO_EDIT",
+        "EditModeMagnetismManager",
+        "ColorManager"
     ],
     "Lua.type.weakUnionCheck": true
 }

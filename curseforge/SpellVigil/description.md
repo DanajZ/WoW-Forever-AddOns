@@ -10,7 +10,7 @@ When a buff you should have is missing and its spell is ready, Spell Vigil puts 
 - **Rules you can edit**: any number of conditions, such as you don't carry an item, in or out of combat, in a group or solo, with or without your pet.
 - **Items and weapon enchants**: a carried item can glow instead of the spell, and temporary weapon enchants (Firestone, poisons, oils) count too.
 - **About to expire** (optional): a buff with little time left glows again before it runs out. You pick how early.
-- **Ready-made warlock reminders**: Soulstone, Demon Armor / Demon Skin, Healthstone, Firestone, and optionally Detect Invisibility and Unending Breath. Every class can add its own.
+- **Example reminders for every class**, all off until you turn them on: class buffs and group buffs (Arcane Intellect, Power Word: Fortitude, Mark of the Wild, Blessings and Auras, Battle Shout), armors and shields, shaman weapon imbues, rogue poisons, conjured food, water and mana gems, Healthstone, Soulstone and Firestone, and a nudge to summon your pet. They're ordinary reminders: edit or delete them, or add your own.
 - **The Spell Vigil window**, styled like Blizzard's Cooldown Settings: drag a reminder between sections, drop a spell from your spellbook to add it, right-click to edit.
 
 ## Getting started
