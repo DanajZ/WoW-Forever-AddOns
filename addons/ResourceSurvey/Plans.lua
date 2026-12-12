@@ -95,6 +95,29 @@ function PL.Delete(id)
 	PL.Changed()
 end
 
+-- "Delete plan" in a menu: a submenu whose one entry confirms. (No StaticPopup: showing
+-- Blizzard's popups from addon code taints their frames, and Blizzard's next protected action
+-- through them is blocked and blamed on ResourceSurvey.)
+function PL.AddDeleteEntry(root, plan)
+	local sub = root:CreateButton("Delete plan")
+	sub:CreateButton(("Yes, delete \"%s\""):format(plan.title), function() PL.Delete(plan.id) end)
+end
+
+-- Sets how many crafts (recipe) or items (single item) a saved plan is for; nil / 0: no target.
+-- The route covers what is still short, so it is rebuilt once the typing stops.
+local countTimer
+function PL.SetCount(plan, value)
+	value = (value and value > 0) and value or nil
+	if plan.count == value then return end
+	plan.count = value
+	if ns.UI and ns.UI.SavedCountChanged then ns.UI.SavedCountChanged(plan.id, value) end
+	if countTimer then countTimer:Cancel() end
+	countTimer = C_Timer.NewTimer(0.6, function()
+		countTimer = nil
+		if ns.db.plans[plan.id] then ns.SafeCall("route", PL.BuildRoute, plan) end
+	end)
+end
+
 function PL.Pin(plan, itemID, area)
 	plan.pins = plan.pins or {}
 	plan.pins[itemID] = area
@@ -179,7 +202,7 @@ end
 -- The friendly vendor of an item nearest to `from`: { npcID, name, area, x, y } or nil
 local function NearestVendor(itemID, from)
 	local best, bestD
-	for _, npcID in ipairs(S.ItemField(itemID, "vendors") or {}) do
+	for _, npcID in ipairs(S.Vendors(itemID)) do
 		local npc = S.Npc(npcID)
 		if npc and IsFriendly(npc) then
 			for area, points in pairs(npc.spawns or {}) do
@@ -298,7 +321,7 @@ function PL.BuildRoute(plan)
 end
 
 ---------------------------------------------------------------------------
--- Plan state, shared by the map panel, the map overlay and the tracker
+-- Plan state, shared by the map panel, the map overlay and the tracker (Tracker.lua)
 ---------------------------------------------------------------------------
 local rankCache = {}
 
@@ -407,6 +430,7 @@ function PL.Changed()
 	if ns.MapPanel then ns.MapPanel.Refresh() end
 	if ns.MapOverlay then ns.MapOverlay.Refresh() end
 	if ns.Markers then ns.Markers.Rebuild() end
+	if ns.Tracker then ns.Tracker.RefreshSoon() end
 end
 
 ---------------------------------------------------------------------------

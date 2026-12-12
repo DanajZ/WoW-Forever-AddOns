@@ -62,10 +62,63 @@ local function OnLootOpened()
 	end
 end
 
+---------------------------------------------------------------------------
+-- Vendors: what each one sells on Forever (QuestieDB's vendor lists are Classic's)
+---------------------------------------------------------------------------
+-- A route stop buying from this vendor that it doesn't sell gets the route rebuilt
+local function CheckRoutes(npcID, rec)
+	for _, plan in ipairs(ns.Plans.Tracked()) do
+		local missing
+		for _, stop in ipairs(plan.route or {}) do
+			if stop.kind == "buy" and stop.npcID == npcID then
+				for _, itemID in ipairs(stop.items) do
+					if not rec.items[itemID] then missing = missing or {}; missing[#missing + 1] = itemID end
+				end
+			end
+		end
+		if missing then
+			local names = {}
+			for i, itemID in ipairs(missing) do names[i] = C_Item.GetItemNameByID(itemID) or ("item " .. itemID) end
+			ns.Print(("this vendor doesn't sell %s here; %s's route is updated."):format(table.concat(names, ", "), plan.title))
+			ns.Plans.BuildRoute(plan)
+		end
+	end
+end
+
+local function OnMerchant()
+	local npcID = ns.DB.UnitNpcID("npc")
+	local n = npcID and GetMerchantNumItems and GetMerchantNumItems() or 0
+	if n == 0 then return end  -- not loaded yet, or no wares: don't record an empty list
+	local items = {}
+	for i = 1, n do
+		local itemID = GetMerchantItemID(i)
+		if itemID then items[itemID] = true end
+	end
+	if not next(items) then return end
+	local rec = { at = time(), items = items }
+	ns.db.vendors[npcID] = rec
+	ns.Log("vendor " .. npcID .. ": " .. ns.Sources.CountKeys(items) .. " wares recorded")
+	CheckRoutes(npcID, rec)
+end
+
 function R.Start()
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("LOOT_OPENED")
 	f:SetScript("OnEvent", function() ns.SafeCall("loot", OnLootOpened) end)
+
+	-- wares can arrive a moment after the window opens: read them once things settle
+	local m = CreateFrame("Frame")
+	m:RegisterEvent("MERCHANT_SHOW")
+	m:RegisterEvent("MERCHANT_UPDATE")
+	local pending
+	m:SetScript("OnEvent", function()
+		if pending then return end
+		pending = true
+		C_Timer.After(0.5, function()
+			pending = false
+			ns.SafeCall("merchant", OnMerchant)
+		end)
+	end)
 end
 
 function R.Status()

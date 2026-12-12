@@ -596,6 +596,14 @@ function UI.SetCount(value)
 	UI.Refresh()
 end
 
+-- A saved plan's amount was changed elsewhere (the map tab): the planner follows when it shows that plan
+function UI.SavedCountChanged(id, count)
+	if plan and plan.id == id then
+		plan.count = count
+		UI.Refresh()
+	end
+end
+
 local function ShowAmountTooltip(owner)
 	if not plan then return end
 	GameTooltip:SetOwner(owner, "ANCHOR_TOP")
@@ -677,7 +685,7 @@ local function BuildWindow()
 		end
 		root:CreateButton("Recalculate", ClearRanks)
 		root:CreateButton("Plan selected recipe", function() ns.SafeCall("recipe", ns.PlanSelectedRecipe) end)
-		root:CreateButton("Forget my recorded loot", function() StaticPopup_Show("RESOURCESURVEY_FORGET") end)
+		root:CreateButton("Forget my recorded loot"):CreateButton("Yes, delete all recorded loot", function() SlashCmdList.RESOURCESURVEY("forget yes") end)
 	end)
 
 	local bar = CreateFrame("Frame", nil, frame)

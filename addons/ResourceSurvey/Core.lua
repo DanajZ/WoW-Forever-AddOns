@@ -11,6 +11,7 @@ local DEFAULTS = {
 	levelsAbove = 2,        -- skip mobs more than this many levels above you
 	expandCrafts = true,    -- list a crafted reagent's own reagents (Bolt of Silk Cloth -> Silk Cloth)
 	plans = {},             -- saved plans, see Plans.lua
+	vendors = {},           -- [npcID] = { at = time, items = { [itemID] = true } }: wares seen at each vendor (Recorder.lua)
 	nextPlanID = 0,
 	-- Everything below is opt-in: a fresh install changes nothing until the player ticks it.
 	professionButton = false, -- the Farm Reagents button in the profession window
@@ -21,6 +22,12 @@ local DEFAULTS = {
 	minimapStep = false,    -- the route's next step on the minimap (on its edge when farther away)
 	markPlates = false,     -- nameplate marker on mobs that drop what tracked plans need
 	planTooltips = false,   -- plan drops in mob tooltips
+	showTracker = false,    -- the on-screen tracker: tracked plans' next steps and item counts
+	trackerSteps = 3,       -- steps per plan the tracker lists
+	trackerCollapsed = false,
+	trackerLocked = false,  -- the tracker can't be dragged
+	trackerAttach = true,   -- the tracker sits below Blizzard's quest tracker (and Quest Cartography's) and follows it
+	-- trackerPoint = { point, x, y }: where the tracker was dragged to
 	-- dropTooltips, targetMenu, minimapButton, minimapAngle: moved to WorldGazetteer (WorldGazetteer.lua)
 	-- mapPlanID: the plan shown in the map's Resource Survey tab (nil: first tracked)
 }
@@ -95,8 +102,9 @@ local HELP = {
 	"/survey map  - open your plan on the world map (Resource Survey tab)",
 	"/survey plans  - list saved plans;  /survey plan <number>  - open one in the planner",
 	"/survey route  - recalculate the routes of tracked plans from where you stand",
+	"/survey tracker  - show or hide the tracker (tracked plans' next steps and item counts)",
 	"/survey debug  - data sources, recorded loot and the last error",
-	"/survey forget  - delete the loot you have recorded",
+	"/survey forget yes  - delete the loot you have recorded",
 }
 
 local function Debug()
@@ -110,10 +118,12 @@ local function Debug()
 	local sources, windows = 0, 0
 	for _, s in pairs(ns.db.loot) do sources, windows = sources + 1, windows + (s.n or 0) end
 	print("  recorded:", windows .. " loot windows from " .. sources .. " sources", ns.Recorder.Status())
+	print("  vendors seen:", ns.Sources.CountKeys(ns.db.vendors) .. " (their wares correct QuestieDB's Classic vendor lists)")
 	print("  settings:", "elites " .. tostring(ns.db.includeElites) .. ", levels above " .. ns.db.levelsAbove)
 	print("  plan:", ns.UI.Describe())
 	print("  saved plans:", #ns.Plans.List() .. ", tracked " .. #ns.Plans.Tracked())
 	print("  markers:", ns.Markers.Status())
+	print("  tracker:", ns.Tracker.Status())
 	print("  database:", ns.DB.Ready() and "WorldGazetteer ready" or "WorldGazetteer data MISSING (WorldGazetteer_Data)")
 	for _, plan in ipairs(ns.Plans.Tracked()) do
 		print("   ", plan.id, plan.title, #(plan.route or {}) .. " stops, " .. #(plan.unsourced or {}) .. " without source")
@@ -122,19 +132,6 @@ local function Debug()
 	for i = math.max(1, #ns.log - 9), #ns.log do print("   ", ns.log[i]) end
 end
 
-StaticPopupDialogs.RESOURCESURVEY_FORGET = {
-	text = "Delete all loot Resource Survey has recorded on this account?",
-	button1 = YES,
-	button2 = NO,
-	OnAccept = function()
-		wipe(ns.db.loot)
-		ns.Print("recorded loot deleted.")
-		ns.UI.Refresh()
-	end,
-	timeout = 0,
-	whileDead = true,
-	hideOnEscape = true,
-}
 
 SLASH_RESOURCESURVEY1 = "/survey"
 SlashCmdList.RESOURCESURVEY = function(msg)
@@ -149,7 +146,12 @@ SlashCmdList.RESOURCESURVEY = function(msg)
 		ns.Print("debug map")
 		for _, line in ipairs(ns.MapOverlay.DebugReport()) do print("  " .. line) end
 	elseif cmd == "forget" then
-		StaticPopup_Show("RESOURCESURVEY_FORGET")
+		-- (no StaticPopup: showing Blizzard's popups from addon code taints them)
+		ns.Print("this deletes all loot Resource Survey has recorded on this account. To go ahead: /survey forget yes")
+	elseif cmd == "forget yes" then
+		wipe(ns.db.loot)
+		ns.Print("recorded loot deleted.")
+		ns.UI.Refresh()
 	elseif cmd == "recipe" then
 		ns.SafeCall("recipe", ns.PlanSelectedRecipe)
 	elseif cmd == "options" or cmd == "config" then
@@ -170,6 +172,11 @@ SlashCmdList.RESOURCESURVEY = function(msg)
 	elseif cmd:match("^plan %d+$") then
 		local plan = ns.Plans.List()[tonumber(cmd:match("%d+"))]
 		if plan then ns.UI.ShowSaved(plan) else ns.Print("no such plan. /survey plans") end
+	elseif cmd == "tracker" then
+		ns.db.showTracker = not ns.db.showTracker
+		ns.Tracker.Refresh()
+		ns.Print("tracker " .. (ns.db.showTracker and "shown." or "hidden.")
+			.. ((ns.db.showTracker and #ns.Plans.Tracked() == 0) and " It appears once you track a plan (Save Plan in the planner)." or ""))
 	elseif cmd == "route" then
 		for _, plan in ipairs(ns.Plans.Tracked()) do ns.SafeCall("route", ns.Plans.BuildRoute, plan) end
 		ns.Print("routes recalculated for " .. #ns.Plans.Tracked() .. " tracked plans.")
@@ -214,6 +221,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		ns.SafeCall("options", ns.Options.Init)
 		ns.SafeCall("worldgazetteer", ns.RegisterWithWorldGazetteer)
 		ns.SafeCall("markers", ns.Markers.Init)
+		ns.SafeCall("tracker", ns.Tracker.Init)
 		-- after the item and map data settle, fix routes built with older data
 		C_Timer.After(5, function() ns.SafeCall("check routes", ns.Plans.CheckRoutes) end)
 		if C_AddOns.IsAddOnLoaded("Blizzard_Professions") then
