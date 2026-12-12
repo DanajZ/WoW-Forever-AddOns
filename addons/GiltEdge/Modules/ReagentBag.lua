@@ -275,6 +275,13 @@ local function AfterContainerAnchors()
 		f:ClearAllPoints()
 		f:SetPoint("TOPRIGHT", UIParent, "TOPLEFT", OFFSCREEN_X, 0)
 		f:SetAlpha(0)
+	elseif suppressed[f] ~= nil and not combined:IsShown() then
+		-- The combined window just closed, and something re-anchored the bags
+		-- before our OnHide hook ran (e.g. clicking a bag slot on the attached
+		-- bag bar). Close the hidden companion window rather than bringing it
+		-- back on screen.
+		Unsuppress(f)
+		f:Hide()
 	else
 		Unsuppress(f)
 	end
