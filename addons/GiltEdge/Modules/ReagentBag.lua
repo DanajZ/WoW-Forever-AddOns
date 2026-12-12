@@ -262,6 +262,36 @@ local function Unsuppress(f)
 	suppressed[f] = nil
 end
 
+local function HideOffScreen(f)
+	f:SetClampedToScreen(false)
+	f:ClearAllPoints()
+	f:SetPoint("TOPRIGHT", UIParent, "TOPLEFT", OFFSCREEN_X, 0)
+	f:SetAlpha(0)
+end
+
+-- After the combined window closed: close the hidden reagent window, or the
+-- game thinks a bag is still open (and e.g. a vendor won't open bags).
+-- This waits a frame. When B closes the bags, ToggleAllBags hides the
+-- combined window first and then counts the reagent window as open and
+-- closes it itself; closing it earlier makes that count come up short, and
+-- Blizzard reopens every bag. When a click on a bag slot closed the combined
+-- window, nothing else closes the reagent window, so we do.
+local closePending = false
+local function CloseLeftovers()
+	closePending = false
+	if combined:IsShown() then return end
+	for f in pairs(suppressed) do
+		Unsuppress(f)
+		if f:IsShown() then f:Hide() end
+	end
+end
+
+local function QueueCloseLeftovers()
+	if closePending or next(suppressed) == nil then return end
+	closePending = true
+	C_Timer.After(0, function() ns.Try("reagent close", CloseLeftovers) end)
+end
+
 -- Runs after Blizzard positions the bag windows.
 local function AfterContainerAnchors()
 	local f = FindReagentWindow()
@@ -271,29 +301,20 @@ local function AfterContainerAnchors()
 			suppressed[f] = f:IsClampedToScreen() and true or false
 			stats.suppressions = stats.suppressions + 1
 		end
-		f:SetClampedToScreen(false)
-		f:ClearAllPoints()
-		f:SetPoint("TOPRIGHT", UIParent, "TOPLEFT", OFFSCREEN_X, 0)
-		f:SetAlpha(0)
+		HideOffScreen(f)
 	elseif suppressed[f] ~= nil and not combined:IsShown() then
-		-- The combined window just closed, and something re-anchored the bags
-		-- before our OnHide hook ran (e.g. clicking a bag slot on the attached
-		-- bag bar). Close the hidden companion window rather than bringing it
-		-- back on screen.
-		Unsuppress(f)
-		f:Hide()
+		-- The combined window is closing and the bags were re-anchored before
+		-- our OnHide hook ran. Keep the reagent window hidden until
+		-- CloseLeftovers decides what to do with it.
+		HideOffScreen(f)
+		QueueCloseLeftovers()
 	else
 		Unsuppress(f)
 	end
 end
 
--- When the combined window closes, close the hidden reagent window too, or
--- the game thinks a bag is still open (and e.g. a vendor won't open bags).
 local function OnCombinedHide()
-	for f in pairs(suppressed) do
-		if f:IsShown() then f:Hide() end
-		Unsuppress(f)
-	end
+	QueueCloseLeftovers()
 end
 
 ---------------------------------------------------------------------------
