@@ -14,6 +14,8 @@ local FIELD_W = W - 2 * PAD - 6
 local MAX_CONDITIONS = 6
 local ROW_H = 30          -- condition row with just the dropdown
 local NAMES_H = 26        -- extra height when the condition takes names
+local LABEL_W = 116       -- label column of the dropdown rows below the conditions
+local LEAD_CHOICES = { 30, 60, 120, 300, 600 }
 
 local editor
 local work      -- working copy of the rule
@@ -134,7 +136,7 @@ function Layout()
 			local h = ROW_H + (takesNames and NAMES_H or 0)
 			row:SetHeight(h)
 			row:Show()
-			y = y - h - 4
+			y = y - h - 8
 		elseif row then
 			row:Hide()
 		end
@@ -148,12 +150,27 @@ function Layout()
 		editor.NoConditions:Hide()
 	end
 	editor.AddCondition:ClearAllPoints()
-	editor.AddCondition:SetPoint("TOPLEFT", editor, "TOPLEFT", PAD, y - 4)
+	editor.AddCondition:SetPoint("TOPLEFT", editor, "TOPLEFT", PAD, y - 6)
 	editor.AddCondition:SetEnabled(#work.conditions < MAX_CONDITIONS)
-	y = y - 34
+	y = y - 44
+	editor.ExpireLabel:ClearAllPoints()
+	editor.ExpireLabel:SetPoint("TOPLEFT", editor, "TOPLEFT", PAD, y - 6)
+	y = y - 40
 	editor.Hint:ClearAllPoints()
 	editor.Hint:SetPoint("TOPLEFT", editor, "TOPLEFT", PAD, y)
-	y = y - editor.Hint:GetStringHeight() - 16
+	y = y - editor.Hint:GetStringHeight() - 18
+	editor.AlertTitle:ClearAllPoints()
+	editor.AlertTitle:SetPoint("TOPLEFT", editor, "TOPLEFT", PAD, y)
+	y = y - 34
+	editor.SoundLabel:ClearAllPoints()
+	editor.SoundLabel:SetPoint("TOPLEFT", editor, "TOPLEFT", PAD, y - 6)
+	y = y - 38
+	editor.VisualLabel:ClearAllPoints()
+	editor.VisualLabel:SetPoint("TOPLEFT", editor, "TOPLEFT", PAD, y - 6)
+	y = y - 38
+	editor.TestAlert:ClearAllPoints()
+	editor.TestAlert:SetPoint("TOPLEFT", editor, "TOPLEFT", PAD + LABEL_W, y)
+	y = y - 40
 	editor.Error:ClearAllPoints()
 	editor.Error:SetPoint("TOPLEFT", editor, "TOPLEFT", PAD, y)
 	editor:SetHeight(-y + 70)
@@ -227,7 +244,7 @@ local function Build(owner)
 
 	local whenLabel = Label(editor, "Glow when all of these are true", "GameFontNormalLarge")
 	whenLabel:SetPoint("TOPLEFT", PAD, y)
-	y = y - 26
+	y = y - 32
 	editor.condTop = y
 
 	editor.NoConditions = Label(editor, "No conditions: glows whenever the spell is ready.", "GameFontDisableSmall")
@@ -249,6 +266,106 @@ local function Build(owner)
 		.. "* is a wildcard: |cffffffffCreate Soulstone*|r matches every rank, "
 		.. "|cffffffff*Healthstone|r matches Minor, Lesser, Greater... Healthstone.", "GameFontHighlightSmall")
 	editor.Hint:SetWidth(FIELD_W)
+
+	-- Dropdown rows: label on the left, dropdown in the rest of the width.
+	local function DropdownRow(text, selectionText, tip)
+		local l = Label(editor, text, "GameFontHighlight")
+		local dd = CreateFrame("DropdownButton", nil, editor, "WowStyle1DropdownTemplate")
+		dd:SetWidth(FIELD_W - LABEL_W)
+		dd:SetPoint("LEFT", l, "LEFT", LABEL_W, 0)
+		if dd.SetSelectionText then
+			dd:SetSelectionText(function() return work and selectionText() or "" end)
+		end
+		if tip then
+			dd:HookScript("OnEnter", function(self)
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip_SetTitle(GameTooltip, text)
+				GameTooltip_AddNormalLine(GameTooltip, tip)
+				GameTooltip:Show()
+			end)
+			dd:HookScript("OnLeave", GameTooltip_Hide)
+		end
+		return l, dd
+	end
+
+	-- "About to expire" for this rule only; overrides the global setting.
+	local function GlobalLeadText()
+		return ns.db.expiring and (ns.LeadText(ns.db.expiringSeconds) .. " or less left") or "off"
+	end
+	local function LeadChoiceText(v)
+		if v == nil then return "Use global setting (" .. GlobalLeadText() .. ")" end
+		if v == 0 then return "Never for this reminder" end
+		return ns.LeadText(v) .. " or less left"
+	end
+	editor.ExpireLabel, editor.ExpireDD = DropdownRow("About to expire",
+		function() return LeadChoiceText(work.expiringSeconds) end,
+		"Glow again when one of this reminder's buffs or weapon enchants has this little time left. "
+		.. "Overrides the global setting in the Display tab, also while that is off.")
+	editor.ExpireDD:SetupMenu(function(_, root)
+		local choices = {}
+		for i, v in ipairs(LEAD_CHOICES) do choices[i] = v end
+		local cur = work and work.expiringSeconds
+		if cur and cur > 0 and not tContains(choices, cur) then
+			choices[#choices + 1] = cur
+			table.sort(choices)
+		end
+		root:CreateRadio(LeadChoiceText(nil),
+			function() return work and work.expiringSeconds == nil end,
+			function() work.expiringSeconds = nil end)
+		root:CreateRadio(LeadChoiceText(0),
+			function() return work and work.expiringSeconds == 0 end,
+			function() work.expiringSeconds = 0 end)
+		for _, v in ipairs(choices) do
+			root:CreateRadio(LeadChoiceText(v),
+				function() return work and work.expiringSeconds == v end,
+				function() work.expiringSeconds = v end)
+		end
+	end)
+
+	-- Alerts, like Cooldown Settings: a sound and/or an on-screen visual.
+	editor.AlertTitle = Label(editor, "Alert when it starts glowing", "GameFontNormalLarge")
+	local test = CreateFrame("Button", nil, editor, "UIPanelButtonTemplate")
+	test:SetSize(90, 22)
+	test:SetText("Test")
+	test:SetScript("OnClick", function()
+		if work.sound == nil and work.visual == nil then
+			SetError("pick a sound or a visual to test.")
+			return
+		end
+		SetError(nil)
+		local label = (work.label ~= "" and work.label) or "Spell Vigil"
+		ns.PlayAlert(label, editor.Icon:GetTexture(), work.sound, work.visual)
+	end)
+	test:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip_SetTitle(GameTooltip, "Test alert")
+		GameTooltip_AddNormalLine(GameTooltip, "Plays the sound and shows the on-screen alert as picked here. "
+			.. "Move and size the on-screen alert in HUD Edit Mode.")
+		GameTooltip:Show()
+	end)
+	test:SetScript("OnLeave", GameTooltip_Hide)
+	editor.TestAlert = test
+
+	editor.SoundLabel, editor.SoundDD = DropdownRow("Sound",
+		function() return ns.SoundText(work.sound) end,
+		"Plays once each time this reminder starts glowing. Same sounds as Cooldown Settings; "
+		.. "click the speaker in the list to hear one.")
+	editor.SoundDD:SetupMenu(function(_, root)
+		ns.BuildSoundMenu(root,
+			function(v) return work ~= nil and work.sound == v end,
+			function(v) if work then work.sound = v end end,
+			work and work.label)
+	end)
+
+	editor.VisualLabel, editor.VisualDD = DropdownRow("Visual",
+		function() return ns.VisualText(work.visual) end,
+		"Shows the reminder's icon on screen with this border while it glows. "
+		.. "Action bar border is the same border as on your action bars.")
+	editor.VisualDD:SetupMenu(function(_, root)
+		ns.BuildVisualMenu(root,
+			function(v) return work ~= nil and work.visual == v end,
+			function(v) if work then work.visual = v end end)
+	end)
 
 	editor.Error = Label(editor, "", "GameFontHighlightSmall")
 	editor.Error:SetWidth(FIELD_W)
@@ -297,6 +414,9 @@ function ns.OpenRuleEditor(r, template)
 	editor.SpellsBox:SetText(Join(work.spells))
 	editor.ItemsBox:SetText(Join(work.items))
 	editor.ItemFirst:SetChecked(work.itemFirst and true or false)
+	editor.ExpireDD:GenerateMenu()
+	editor.SoundDD:GenerateMenu()
+	editor.VisualDD:GenerateMenu()
 	editor.Save:SetText(r and "Save Changes" or "Add Reminder")
 	SetError(nil)
 	Layout()

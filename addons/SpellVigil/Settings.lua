@@ -182,7 +182,7 @@ local function ShowItemTooltip(item)
 		return
 	end
 	local rule, s = r.rule, ns.state[r.id] or {}
-	GameTooltip_SetTitle(GameTooltip, r.label .. (r.preset and " |cff999999(built-in)|r" or ""))
+	GameTooltip_SetTitle(GameTooltip, r.label)
 	GameTooltip_AddNormalLine(GameTooltip, "Glows when:")
 	if #rule.conditions == 0 then
 		GameTooltip:AddLine("  the spell is ready (no conditions)", 1, 1, 1, true)
@@ -196,6 +196,15 @@ local function ShowItemTooltip(item)
 		GameTooltip:AddLine("  Items: " .. table.concat(rule.items, ", ")
 			.. (rule.itemFirst and " (first; spells wait while you carry one)" or ""), 1, 1, 1, true)
 	end
+	if rule.expiringSeconds then
+		GameTooltip:AddLine("  About to expire: " .. (rule.expiringSeconds == 0 and "never for this reminder"
+			or (ns.LeadText(rule.expiringSeconds) .. " or less left")), 1, 1, 1, true)
+	end
+	if rule.sound or rule.visual then
+		GameTooltip_AddNormalLine(GameTooltip, "Alert when it starts glowing:")
+		if rule.sound then GameTooltip:AddLine("  Sound: " .. ns.SoundText(rule.sound), 1, 1, 1, true) end
+		if rule.visual then GameTooltip:AddLine("  On screen: " .. ns.VisualText(rule.visual), 1, 1, 1, true) end
+	end
 	if not item.onBar then
 		GameTooltip:AddLine("Not on your action bars, so there's nothing to glow.", RED_FONT_COLOR.r, RED_FONT_COLOR.g, RED_FONT_COLOR.b, true)
 	end
@@ -207,6 +216,22 @@ local function ShowItemTooltip(item)
 	GrayLine("Right-click to edit the rule. Drag to Not reminded to turn it off.")
 	GameTooltip:Show()
 end
+
+-- Deleting is final (examples don't come back), so it asks first.
+StaticPopupDialogs["SPELLVIGIL_DELETE"] = {
+	text = "Delete the reminder \"%s\"? This can't be undone.",
+	button1 = DELETE or "Delete",
+	button2 = CANCEL or "Cancel",
+	OnAccept = function(_, id)
+		if ns.EditingReminderID() == id then ns.CloseRuleEditor() end
+		ns.DeleteReminder(id)
+	end,
+	showAlert = true,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+	preferredIndex = 3,
+}
 
 local function ShowContextMenu(item)
 	local r = item.reminder
@@ -224,19 +249,10 @@ local function ShowContextMenu(item)
 		else
 			root:CreateButton("Remind again", function() ns.SetReminderEnabled(r, true) end)
 		end
-		if r.custom then
-			root:CreateDivider()
-			root:CreateButton("|cffff2020Remove reminder|r", function()
-				if ns.EditingReminderID() == r.id then ns.CloseRuleEditor() end
-				ns.RemoveCustom(r.id)
-			end)
-		elseif r.edited or ns.db.presets[r.id] ~= nil then
-			root:CreateDivider()
-			root:CreateButton("Reset to default", function()
-				if ns.EditingReminderID() == r.id then ns.CloseRuleEditor() end
-				ns.ResetPreset(r)
-			end)
-		end
+		root:CreateDivider()
+		root:CreateButton("|cffff2020Delete reminder|r", function()
+			StaticPopup_Show("SPELLVIGIL_DELETE", r.label, nil, r.id)
+		end)
 	end)
 end
 
@@ -428,6 +444,7 @@ local function BuildDisplayPage(page)
 		t:SetText(label)
 		cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
 		cb.Refresh = function() cb:SetChecked(get() and true or false) end
+		cb.Refresh()
 		displayWidgets[#displayWidgets + 1] = cb
 		y = y - 28
 	end
@@ -471,8 +488,13 @@ local function BuildDisplayPage(page)
 		leftLabel:SetTextColor(c:GetRGB())
 	end
 	displayWidgets[#displayWidgets + 1] = leftDD
-	y = y - 32
-	y = y - 10
+	y = y - 30
+	local leadNote = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	leadNote:SetPoint("TOPLEFT", 40, y)
+	leadNote:SetWidth(300)
+	leadNote:SetJustifyH("LEFT")
+	leadNote:SetText("A reminder can set its own time in its rule (right-click > Edit rule); that overrides this.")
+	y = y - 28
 
 	Title("Border")
 	-- Sample action button, drawn with the stock action button art.
@@ -568,7 +590,18 @@ local function BuildDisplayPage(page)
 	preview:SetPoint("TOPLEFT", 16, y)
 	preview:SetText("Preview on action bars")
 	preview:SetScript("OnClick", function() SlashCmdList.SPELLVIGIL("test") end)
-	y = y - 34
+	y = y - 28
+
+	-- The on-screen alerts are placed and sized in HUD Edit Mode (EditMode.lua).
+	Check("Show the alert frame in HUD Edit Mode", function() return ns.db.alertLayout.showInEditMode end,
+		function(v) ns.db.alertLayout.showInEditMode = v; ns.RefreshEditMode() end)
+	local moveNote = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	moveNote:SetPoint("TOPLEFT", 40, y + 4)
+	moveNote:SetWidth(300)
+	moveNote:SetJustifyH("LEFT")
+	moveNote:SetText("Then in Edit Mode (Esc > Edit Mode), drag the Spell Vigil Alerts box to move it, "
+		.. "or click it for size, opacity, padding and columns.")
+	y = y - 36
 
 	local note = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	note:SetPoint("TOPLEFT", 16, y)
@@ -663,7 +696,15 @@ local function BuildWindow()
 			function() ns.db.expiring = not ns.db.expiring; ns.ForceUpdate(); ns.RefreshOptions() end)
 		root:CreateDivider()
 		root:CreateButton("Preview on action bars", function() SlashCmdList.SPELLVIGIL("test") end)
-		root:CreateButton("Reset built-in reminders", function() StaticPopup_Show("SPELLVIGIL_RESET") end)
+		if ns.HasExamples() then
+			root:CreateButton("Add example reminders", function()
+				local n = ns.AddExamples(true)
+				ns.BuildReminders()
+				ns.ForceUpdate()
+				ns.Msg(n > 0 and ("added %d example reminder%s."):format(n, n == 1 and "" or "s")
+					or "you already have all the example reminders.")
+			end)
+		end
 	end)
 
 	-- Reminders page: scrolling sections
@@ -695,11 +736,22 @@ local function BuildWindow()
 	end)
 	frame.AddButton = add
 
+	add:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip_SetTitle(GameTooltip, "Add Reminder")
+		GameTooltip_AddNormalLine(GameTooltip, "Or drag a spell from your spellbook onto a section to start a reminder for it.")
+		GameTooltip:Show()
+	end)
+	add:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+	-- One line, centered on the Add Reminder button (two lines spilled over the frame's edge).
 	local hint = frame:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-	hint:SetPoint("BOTTOMLEFT", 12, 10)
-	hint:SetPoint("RIGHT", add, "LEFT", -8, 0)
+	hint:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 4)  -- the button's row (it sits 4 up)
+	hint:SetPoint("TOPRIGHT", add, "TOPLEFT", -8, 0)
 	hint:SetJustifyH("LEFT")
-	hint:SetText("Tip: drop a spell from your spellbook on a section.")
+	hint:SetJustifyV("MIDDLE")
+	hint:SetWordWrap(false)
+	hint:SetText("Tip: drag spells onto a section")
 	frame.Hint = hint
 
 	frame.TabButtons = {}
@@ -719,16 +771,6 @@ local function BuildWindow()
 		for i = 1, #itemPool do ns.SetGlow(itemPool[i], false) end
 	end)
 end
-
-StaticPopupDialogs["SPELLVIGIL_RESET"] = {
-	text = "Reset the built-in reminders to their defaults? Reminders you added stay.",
-	button1 = YES,
-	button2 = NO,
-	OnAccept = function() ns.ResetAllPresets() end,
-	timeout = 0,
-	whileDead = 1,
-	hideOnEscape = 1,
-}
 
 ---------------------------------------------------------------------------
 -- Hooks from Core

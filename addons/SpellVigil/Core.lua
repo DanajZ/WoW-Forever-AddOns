@@ -16,6 +16,7 @@ local UPDATE_MIN = 0.2   -- seconds between passes while something changed
 local UPDATE_MAX = 1     -- seconds between passes regardless
 local GCD_MAX = 1.5      -- cooldowns this short are the global cooldown, not "on cooldown"
 local TEST_SECONDS = 8
+local ALERT_REPEAT_MIN = 10  -- seconds before the same reminder's alert can play again
 local MAX_AURAS = 40
 
 local function Msg(text) print(PREFIX .. text) end
@@ -40,9 +41,9 @@ local defaults = {
 	expiringSeconds = 60, -- ... with this many seconds or less left
 	colorMode = "class",  -- "class" | "gold" | "custom"
 	color = { r = 0.58, g = 0.51, b = 0.79 },
-	presets = {},         -- [presetID] = true/false (nil = preset default)
-	overrides = {},       -- [presetID] = the player's edited copy of a built-in rule
-	custom = {},          -- rules the player made: { id, label, enabled, spells, items, itemFirst, conditions }
+	alertLayout = ns.ALERT_LAYOUT_DEFAULTS,  -- on-screen alert frame, set in HUD Edit Mode (Alerts.lua: ns.ALERT_LAYOUT_DEFAULTS)
+	custom = {},          -- the reminders: { id, label, class, enabled, spells, items, itemFirst, conditions, ... }
+	examplesAdded = {},   -- [class] = true once that class's example reminders were added (they never come back)
 	collapsed = {},       -- [section key] = true for collapsed sections in the window
 }
 
@@ -87,6 +88,16 @@ local function NormalizeRule(rule)
 	end
 	rule.conditions = conds
 	rule.itemFirst = rule.itemFirst and true or nil
+	-- Per-rule "about to expire" time: nil = the global setting, 0 = never, else seconds.
+	local secs = tonumber(rule.expiringSeconds)
+	rule.expiringSeconds = (secs and secs >= 0) and math.floor(secs) or nil
+	-- Alerts when the reminder starts glowing: a Cooldown Settings sound (Enum.CooldownViewerSound,
+	-- 0 = text to speech) and an on-screen visual (Enum.VisualAlertType). nil = none.
+	rule.sound = tonumber(rule.sound)
+	-- A sound this client can't play (see Alerts.lua) counts as none.
+	if rule.sound and ns.IsSoundUsable and not ns.IsSoundUsable(rule.sound) then rule.sound = nil end
+	rule.visual = tonumber(rule.visual)
+	rule.where = nil  -- older versions could show the visual at other spots
 	if #rule.spells == 0 and #rule.items == 0 then return nil end
 	return rule
 end
@@ -94,6 +105,11 @@ end
 local function InitDB()
 	SpellVigilDB = SpellVigilDB or {}
 	local db = SpellVigilDB
+	-- Versions with built-in warlock reminders always saved these two tables.
+	-- Remember that once: AddExamples empties them on the first class to log in.
+	if db.hadBuiltins == nil then
+		db.hadBuiltins = (type(db.presets) == "table" or type(db.overrides) == "table") and true or false
+	end
 	CopyDefaults(defaults, db)
 	for i = #db.custom, 1, -1 do
 		local c = NormalizeRule(db.custom[i])
@@ -103,12 +119,6 @@ local function InitDB()
 			if c.enabled == nil then c.enabled = true end
 			c.label = (type(c.label) == "string" and c.label ~= "") and c.label or (c.spells[1] or c.items[1])
 			c.id = c.id or ("custom:" .. c.label:lower())
-		end
-	end
-	for id, ov in pairs(db.overrides) do
-		-- Overrides from before full rules only held a few fields; drop them.
-		if type(ov) ~= "table" or type(ov.conditions) ~= "table" or not NormalizeRule(ov) then
-			db.overrides[id] = nil
 		end
 	end
 	ns.db = db
@@ -152,7 +162,7 @@ local function Matches(name, patterns)
 end
 
 ---------------------------------------------------------------------------
--- Reminder list (class presets + the player's own)
+-- Reminder list
 ---------------------------------------------------------------------------
 local reminders = {}  -- compiled, in display order
 ns.reminders = reminders
@@ -169,6 +179,9 @@ local function CopyRule(rule)
 		spells = CopyList(rule.spells),
 		items = CopyList(rule.items),
 		itemFirst = rule.itemFirst and true or nil,
+		expiringSeconds = rule.expiringSeconds,
+		sound = rule.sound,
+		visual = rule.visual,
 		conditions = {},
 	}
 	for _, c in ipairs(rule.conditions or {}) do
@@ -178,10 +191,61 @@ local function CopyRule(rule)
 end
 ns.CopyRule = CopyRule
 
-function ns.PresetEnabled(p)
-	local v = ns.db.presets[p.id]
-	if v == nil then return p.default ~= false end
-	return v
+local function PlayerClass()
+	local _, class = UnitClass("player")
+	return class
+end
+
+-- A reminder shows for the class it was made on. Older ones saved without a
+-- class show for every class.
+local function RuleForMe(c)
+	return c.class == nil or c.class == PlayerClass()
+end
+
+-- Adds this class's example reminders (Data.lua) to the player's own, once per
+-- class: after that they're ordinary reminders, and deleting one is final.
+-- force = add the ones that are missing again (gear menu). Returns how many were added.
+-- The built-in warlock reminders that were on unless the player turned them off.
+local WAS_ON_BY_DEFAULT = { soulstone = true, healthstone = true, firestone = true, armor = true }
+
+function ns.AddExamples(force)
+	local db, class = ns.db, PlayerClass()
+	if not class or (db.examplesAdded[class] and not force) then return 0 end
+	local have = {}
+	for _, c in ipairs(db.custom) do have[c.id] = true end
+	-- Versions before this kept the examples built in, with the player's changes
+	-- in overrides / presets / deleted. Carry those over the first time.
+	local overrides = type(db.overrides) == "table" and db.overrides or {}
+	local switches = type(db.presets) == "table" and db.presets or {}
+	local deleted = type(db.deleted) == "table" and db.deleted or {}
+	local added = 0
+	for _, p in ipairs(ns.PRESETS[class] or {}) do
+		if not have[p.id] and (force or not deleted[p.id]) then
+			local old = type(overrides[p.id]) == "table" and NormalizeRule(overrides[p.id]) or nil
+			local rule = CopyRule(old or p)
+			rule.label = (rule.label and rule.label ~= "") and rule.label or p.label
+			rule.id, rule.class = p.id, class
+			-- Carried over from when they were built in; new examples start off.
+			local on = switches[p.id]
+			if on == nil and not force and db.hadBuiltins and WAS_ON_BY_DEFAULT[p.id] then on = true end
+			rule.enabled = on and true or false
+			db.custom[#db.custom + 1] = rule
+			added = added + 1
+		end
+	end
+	for _, key in ipairs({ "overrides", "presets", "deleted" }) do
+		local t = db[key]
+		if type(t) == "table" then
+			for _, p in ipairs(ns.PRESETS[class] or {}) do t[p.id] = nil end
+			if next(t) == nil then db[key] = nil end
+		end
+	end
+	db.examplesAdded[class] = true
+	return added
+end
+
+function ns.HasExamples()
+	return ns.PRESETS[PlayerClass() or ""] ~= nil
 end
 
 local function Compiled(base, rule)
@@ -198,23 +262,17 @@ end
 
 function ns.BuildReminders()
 	wipe(reminders)
-	local _, class = UnitClass("player")
-	for _, p in ipairs(ns.PRESETS[class or ""] or {}) do
-		local ov = ns.db.overrides[p.id]
-		reminders[#reminders + 1] = Compiled({
-			id = p.id, label = (ov and ov.label) or p.label, preset = p, edited = ov ~= nil,
-		}, ov or p)
-	end
 	for _, c in ipairs(ns.db.custom) do
-		reminders[#reminders + 1] = Compiled({ id = c.id, label = c.label, custom = c }, c)
+		if RuleForMe(c) then
+			reminders[#reminders + 1] = Compiled({ id = c.id, label = c.label, custom = c }, c)
+		end
 	end
 	ns.MarkDirty(true)
 	if ns.OnRemindersChanged then ns.OnRemindersChanged() end
 end
 
 function ns.IsReminderEnabled(r)
-	if r.custom then return r.custom.enabled ~= false end
-	return ns.PresetEnabled(r.preset)
+	return r.custom.enabled ~= false
 end
 
 function ns.FindReminder(id)
@@ -263,22 +321,22 @@ function ns.SaveRule(r, rule)
 	rule = CopyRule(rule)
 	rule.label = Trim(rule.label)
 	local id
-	if r and r.preset then
-		ns.db.overrides[r.id] = rule
-		id = r.id
-	elseif r and r.custom then
+	if r and r.custom then
 		local c = r.custom
 		c.label, c.spells, c.items, c.itemFirst, c.conditions =
 			rule.label, rule.spells, rule.items, rule.itemFirst, rule.conditions
+		c.expiringSeconds, c.sound, c.visual, c.where = rule.expiringSeconds, rule.sound, rule.visual, nil
 		id = c.id
 	else
+		local taken = {}
+		for _, c in ipairs(ns.db.custom) do taken[c.id] = true end
 		id = "custom:" .. rule.label:lower()
 		local n, base = 1, id
-		while ns.FindReminder(id) do
+		while taken[id] do
 			n = n + 1
 			id = base .. "#" .. n
 		end
-		rule.id, rule.enabled = id, true
+		rule.id, rule.enabled, rule.class = id, true, PlayerClass()
 		ns.db.custom[#ns.db.custom + 1] = rule
 	end
 	ns.BuildReminders()
@@ -299,27 +357,7 @@ function ns.NewRule(group, spellName)
 end
 
 function ns.SetReminderEnabled(r, on)
-	if r.custom then
-		r.custom.enabled = on
-	else
-		ns.db.presets[r.id] = on
-	end
-	ns.BuildReminders()
-	ns.ForceUpdate()
-end
-
-function ns.ResetPreset(r)
-	if r.preset then
-		ns.db.overrides[r.id] = nil
-		ns.db.presets[r.id] = nil
-		ns.BuildReminders()
-		ns.ForceUpdate()
-	end
-end
-
-function ns.ResetAllPresets()
-	wipe(ns.db.overrides)
-	wipe(ns.db.presets)
+	r.custom.enabled = on
 	ns.BuildReminders()
 	ns.ForceUpdate()
 end
@@ -342,9 +380,21 @@ function ns.AddCustom(kind, text)
 	})
 end
 
+-- Deletes the reminder with this exact id (the window's Delete reminder).
+function ns.DeleteReminder(id)
+	for i, c in ipairs(ns.db.custom) do
+		if RuleForMe(c) and c.id == id then
+			table.remove(ns.db.custom, i)
+			ns.BuildReminders()
+			return c
+		end
+	end
+end
+
+-- /vigil remove <name>: by id, else by name.
 function ns.RemoveCustom(id)
 	for i, c in ipairs(ns.db.custom) do
-		if c.id == id or c.label:lower() == tostring(id):lower() then
+		if RuleForMe(c) and (c.id == id or c.label:lower() == tostring(id):lower()) then
 			table.remove(ns.db.custom, i)
 			ns.BuildReminders()
 			return c
@@ -442,20 +492,32 @@ ns.SpellReady, ns.ItemReady = SpellReady, ItemReady
 ---------------------------------------------------------------------------
 -- Auras
 ---------------------------------------------------------------------------
--- true when the "about to expire" option is on and `secondsLeft` is within it.
--- Unreadable or endless durations never count as expiring.
-local function ExpiresSoon(secondsLeft)
+-- "About to expire" lead time for a rule, in seconds, or nil when it's off.
+-- The rule's own setting wins over the global one: 0 = never for this rule,
+-- a number = that many seconds even while the global option is off.
+local function RuleLead(rule)
+	local own = rule and tonumber(rule.expiringSeconds)
+	if own then return own > 0 and own or nil end
 	local db = ns.db
-	if not (db.expiring and secondsLeft) or IsSecret(secondsLeft) then return false end
-	return secondsLeft <= (tonumber(db.expiringSeconds) or 0)
+	if not db.expiring then return nil end
+	local secs = tonumber(db.expiringSeconds) or 0
+	return secs > 0 and secs or nil
+end
+ns.RuleLead = RuleLead
+
+-- true when `secondsLeft` is within the lead time (seconds, nil = off).
+-- Unreadable or endless durations never count as expiring.
+local function ExpiresSoon(secondsLeft, lead)
+	if not (lead and secondsLeft) or IsSecret(secondsLeft) then return false end
+	return secondsLeft <= lead
 end
 ns.ExpiresSoon = ExpiresSoon
 
 -- Iterates a unit's buffs: returns true if one matches (and, with mineOnly, was
 -- cast by you), false if none does, nil if a buff couldn't be read. A matching
--- buff that's about to expire (see ExpiresSoon) counts as missing; the second
--- return value is then true.
-local function UnitHasAura(unit, patterns, mineOnly)
+-- buff that's about to expire (within `lead` seconds, see ExpiresSoon) counts
+-- as missing; the second return value is then true.
+local function UnitHasAura(unit, patterns, mineOnly, lead)
 	local unknown, soon = false, false
 	local now = GetTime()
 	for i = 1, MAX_AURAS do
@@ -490,7 +552,7 @@ local function UnitHasAura(unit, patterns, mineOnly)
 			end
 			if mine then
 				local left = (type(expires) == "number" and not IsSecret(expires) and expires > 0) and (expires - now) or nil
-				if not ExpiresSoon(left) then return true end
+				if not ExpiresSoon(left, lead) then return true end
 				soon = true  -- keep looking: another copy may last longer
 			end
 		end
@@ -586,7 +648,7 @@ end
 -- true if a weapon carries a temporary enchant matching `patterns`, false if
 -- not, nil if it couldn't be read. One about to expire counts as missing; the
 -- second return value is then true.
-local function WeaponHasEnchant(patterns)
+local function WeaponHasEnchant(patterns, lead)
 	local unknown, soon = false, false
 	for _, slot in ipairs(WEAPON_SLOTS) do
 		local active, left = TempEnchantActive(slot)
@@ -599,7 +661,7 @@ local function WeaponHasEnchant(patterns)
 			else
 				for _, text in ipairs(lines) do
 					if Matches(text, patterns) then
-						if not ExpiresSoon(left) then return true end
+						if not ExpiresSoon(left, lead) then return true end
 						soon = true
 						break
 					end
@@ -616,10 +678,115 @@ end
 ---------------------------------------------------------------------------
 -- Each returns true / false / nil (can't tell right now), plus a reason for
 -- tooltips and /vigil debug.
-local function BuffCondition(kind, pats)
+---------------------------------------------------------------------------
+-- Your own casts, for when buffs can't be read
+---------------------------------------------------------------------------
+-- In combat (and encounters, PvP) the client hides other players' buffs from
+-- addons ("unit aura restricted"). A buff check then can't tell, and keeps its
+-- last answer. What it can still see is what you cast and on whom. So each buff
+-- check remembers who lacked the buff the last time it could read them, and
+-- counts the reminder as done once you've cast a matching spell on each of
+-- them since (or a group-wide version like Arcane Brilliance, which covers all).
+--   ownCasts[spellName] = { t = last cast time, targets = { [name] = time } }
+local ownCasts = {}
+local castTargets = {}  -- [castGUID] = target name, from UNIT_SPELLCAST_SENT
+local OWN_CAST_TRUST = 30 * 60  -- with no earlier reading, trust a cast this long
+
+local function GroupWide(spellName)
+	return ns.GROUP_WIDE_SPELLS[spellName:lower()] or false
+end
+
+-- Name without realm, or nil if the client hides it.
+local function BaseName(name)
+	if type(name) ~= "string" or IsSecret(name) or name == "" then return nil end
+	return (name:match("^[^%-]+"))
+end
+
+local function UnitBaseName(u)
+	local ok, name = pcall(UnitName, u)
+	return ok and BaseName(name) or nil
+end
+
+-- For messages: the unit's name, or its token if the name is hidden.
+local function ShowName(u)
+	return UnitBaseName(u) or u
+end
+
+-- true if you cast a spell matching pats since `since`, on `target` (a base
+-- name; nil = anyone) or as a group-wide spell. Returns the spell name.
+local function CastSince(pats, since, target)
+	for spellName, e in pairs(ownCasts) do
+		if e.t >= since and Matches(spellName, pats) then
+			if not target or GroupWide(spellName) then return spellName end
+			local t = e.targets[target]
+			if t and t >= since then return spellName end
+		end
+	end
+end
+
+function ns.NoteCastSent(target, castGUID)
+	if castGUID == nil or IsSecret(castGUID) then return end
+	-- No target name: a self cast (or one the client hides; then nothing counts).
+	if target == "" then target = UnitBaseName("player") end
+	castTargets[castGUID] = BaseName(target) or false
+end
+
+function ns.NoteOwnCast(castGUID, spellID)
+	if spellID == nil or IsSecret(spellID) then return end
+	local name = SpellName(spellID)
+	if not name or IsSecret(name) then return end
+	-- Only casts some buff check could use.
+	local wanted = false
+	for _, r in ipairs(reminders) do
+		for _, c in ipairs(r.conds) do
+			if (c.type == "self" or c.type == "party" or c.type == "single") and Matches(name, c.pats) then
+				wanted = true
+				break
+			end
+		end
+		if wanted then break end
+	end
+	if not wanted then
+		if castGUID and not IsSecret(castGUID) then castTargets[castGUID] = nil end
+		return
+	end
+	local now = GetTime()
+	local e = ownCasts[name] or { targets = {} }
+	ownCasts[name] = e
+	e.t = now
+	local target = castGUID and not IsSecret(castGUID) and castTargets[castGUID]
+	if target then e.targets[target] = now end
+	if castGUID and not IsSecret(castGUID) then castTargets[castGUID] = nil end
+end
+
+-- For /vigil debug.
+function ns.OwnCastsText()
+	local now, parts = GetTime(), {}
+	for name, e in pairs(ownCasts) do
+		if now - e.t <= OWN_CAST_TRUST then
+			local who = {}
+			for t in pairs(e.targets) do who[#who + 1] = t end
+			parts[#parts + 1] = ("%s %ds ago%s"):format(name, now - e.t,
+				#who > 0 and (" on " .. table.concat(who, ", ")) or "")
+		end
+	end
+	return #parts > 0 and table.concat(parts, "; ") or "none"
+end
+
+-- c = the condition (its memory lives on it: readAt, lackers).
+local function BuffCondition(c, lead)
+	local kind, pats = c.type, c.pats
+	local now = GetTime()
+	local since = c.readAt or (now - OWN_CAST_TRUST)
+
 	if kind == "self" then
-		local has, soon = UnitHasAura("player", pats, false)
-		if has == nil then return nil, "your buffs are unreadable right now" end
+		local has, soon = UnitHasAura("player", pats, false, lead)
+		if has == nil then
+			local cast = CastSince(pats, since)
+			if cast then return false, "you cast " .. cast .. " (buffs unreadable right now)" end
+			return nil, "your buffs are unreadable right now"
+		end
+		c.readAt = now
 		if soon then return true, "your buff is about to expire" end
 		return not has, has and "you have the buff" or "you don't have the buff"
 	end
@@ -629,41 +796,74 @@ local function BuffCondition(kind, pats)
 		local expiring
 		for _, u in ipairs(GroupUnits()) do
 			if UnitExists(u) then
-				local has, soon = UnitHasAura(u, pats, true)
-				if has then return false, (UnitName(u) or u) .. " has yours" end
+				local has, soon = UnitHasAura(u, pats, true, lead)
+				if has then
+					c.readAt = now
+					return false, ShowName(u) .. " has yours"
+				end
 				if has == nil then unknown = true end
-				if soon then expiring = expiring or (UnitName(u) or u) end
+				if soon then expiring = expiring or ShowName(u) end
 			end
 		end
-		if unknown then return nil, "some buffs are unreadable right now" end
+		if unknown then
+			-- Can't see everyone's buffs: if you cast it since, it's out there.
+			local cast = CastSince(pats, since)
+			if cast then return false, "you cast " .. cast .. " (buffs unreadable right now)" end
+			return nil, "some buffs are unreadable right now"
+		end
+		c.readAt = now
 		if expiring then return true, "yours on " .. expiring .. " is about to expire" end
 		return true, "nobody in your group has yours"
 	end
 
 	-- party: anyone alive, online and in view who lacks it
-	local checked = 0
+	local checked, lackers, first = 0, {}, nil
 	for _, u in ipairs(GroupUnits()) do
 		if UnitExists(u) and UnitIsConnected(u) and not UnitIsDeadOrGhost(u)
-			and (UnitIsUnit(u, "player") or UnitIsVisible(u)) then
+			and (u == "player" or UnitIsVisible(u)) then
 			checked = checked + 1
-			local has, soon = UnitHasAura(u, pats, false)
+			local has, soon = UnitHasAura(u, pats, false, lead)
 			if has == false then
-				return true, (UnitName(u) or u) .. (soon and "'s is about to expire" or " lacks it")
+				local name = UnitBaseName(u)
+				-- Someone we can read lacks it. Remember them by name if we can
+				-- (a cast on them clears them); if not, nothing can clear them.
+				lackers[#lackers + 1] = name or false
+				first = first or (ShowName(u) .. (soon and "'s is about to expire" or " lacks it"))
+			elseif has == nil then
+				unknown = true
 			end
-			if has == nil then unknown = true end
 		end
 	end
-	if unknown then return nil, "some buffs are unreadable right now" end
-	return false, ("all %d in view have it"):format(checked)
+	if not unknown then
+		c.readAt, c.lackers = now, lackers
+		if first then return true, first end
+		return false, ("all %d in view have it"):format(checked)
+	end
+	-- Some buffs unreadable. Did you cover everyone who lacked it last time?
+	local missing = c.lackers
+	if #lackers > 0 then missing = lackers end  -- readable ones that lack it count too
+	if missing and #missing > 0 then
+		local covered, cast = true, nil
+		for _, name in ipairs(missing) do
+			local hit = name and CastSince(pats, since, name)
+			if not hit then covered = false break end
+			cast = hit
+		end
+		if covered then
+			return false, ("you cast %s on everyone who lacked it (buffs unreadable right now)"):format(cast)
+		end
+		if #lackers > 0 then return true, first end
+	end
+	return nil, "some buffs are unreadable right now"
 end
 
 local function PetOut()
 	return UnitExists("pet") and not UnitIsDead("pet")
 end
 
-local function CheckCondition(c)
+local function CheckCondition(c, lead)
 	local t = c.type
-	if t == "self" or t == "party" or t == "single" then return BuffCondition(t, c.pats) end
+	if t == "self" or t == "party" or t == "single" then return BuffCondition(c, lead) end
 	if t == "noItem" or t == "hasItem" then
 		local has = CarriesItem(c.pats)
 		local reason = has and "you carry one" or "you carry none"
@@ -671,7 +871,7 @@ local function CheckCondition(c)
 		return has, reason
 	end
 	if t == "noEnchant" then
-		local has, soon = WeaponHasEnchant(c.pats)
+		local has, soon = WeaponHasEnchant(c.pats, lead)
 		if has == nil then return nil, "your weapon enchant is unreadable right now" end
 		if soon then return true, "your weapon enchant is about to expire" end
 		return not has, has and "your weapon has it" or "your weapon lacks it"
@@ -690,8 +890,9 @@ end
 local function RuleNeed(r)
 	if #r.conds == 0 then return true, "no conditions (always)" end
 	local unknown, reasons = nil, {}
+	local lead = RuleLead(r.rule)
 	for _, c in ipairs(r.conds) do
-		local ok, res, reason = pcall(CheckCondition, c)
+		local ok, res, reason = pcall(CheckCondition, c, lead)
 		if not ok then
 			ns.SetError("condition " .. tostring(c.type), res)
 			res, reason = nil, "error, see /vigil debug"
@@ -757,7 +958,9 @@ function ns.ReminderIcon(r)
 		local kind, id = SlotContent(b.action)
 		if kind then
 			local name = (kind == "spell") and SpellName(id) or ItemName(id)
-			if Matches(name, kind == "item" and r.items or r.spells) then
+			local pats
+			if kind == "item" then pats = r.items else pats = r.spells end
+			if pats and Matches(name, pats) then
 				local ok, tex = pcall(ActionTexture, b.action)
 				if ok and tex and not IsSecret(tex) then return tex, true end
 			end
@@ -832,7 +1035,8 @@ local function Update()
 		end
 	end
 
-	-- 2) Which buttons glow?
+	-- 2) Which buttons glow? Also notes which needed reminders are on your bars at all.
+	for _, r in ipairs(active) do state[r.id].onBar = false end
 	for _, b in ipairs(buttons) do
 		local glow = false
 		if b:IsVisible() then
@@ -843,25 +1047,72 @@ local function Update()
 				local name = (kind == "spell") and SpellName(id) or ItemName(id)
 				for _, r in ipairs(active) do
 					local s = state[r.id]
-					local hit
-					if kind == "item" then
-						hit = r.items and Matches(name, r.items) and ItemReady(id)
-					else
-						hit = (not s.carries) and Matches(name, r.spells) and SpellReady(id)
-						if hit == nil then hit = s.lastSpellReady and s.lastSpellReady[id] end
-						s.lastSpellReady = s.lastSpellReady or {}
-						s.lastSpellReady[id] = hit
-					end
-					if hit then
-						glow = true
-						s.glowing = s.glowing + 1
-						break
+					-- Not `kind == "item" and r.items or r.spells`: r.items is nil
+					-- when the rule has no items, and items would match spell names.
+					local pats
+					if kind == "item" then pats = r.items else pats = r.spells end
+					if pats and Matches(name, pats) then
+						-- Every matching reminder is tested, not just the first: a
+						-- second reminder on the same button still has to count as
+						-- glowing for its own alert.
+						local hit
+						if kind == "item" then
+							s.onBar = true
+							hit = ItemReady(id)
+						elseif s.carries then
+							-- itemFirst and the item is in your bags: this spell waits,
+							-- so it doesn't count as being on your bars.
+							hit = false
+						else
+							s.onBar = true
+							hit = SpellReady(id)
+							if hit == nil then hit = s.lastSpellReady and s.lastSpellReady[id] end
+							s.lastSpellReady = s.lastSpellReady or {}
+							s.lastSpellReady[id] = hit
+						end
+						if hit then
+							glow = true
+							s.glowing = s.glowing + 1
+						end
 					end
 				end
 			end
 		end
 		ns.SetGlow(b, glow)
 	end
+
+	-- 3) Alerts. A reminder is "firing" while it glows (or, if none of its spells
+	-- or items are on your bars, while it's needed). Its sound plays once when it
+	-- starts firing; its on-screen visual stays up for as long as it fires.
+	local shownVisuals = {}  -- [reminderID] = { label, visual, reminder }
+	if not why and not testing then
+		local now = GetTime()
+		for _, r in ipairs(reminders) do
+			local s = state[r.id]
+			local rule = r.rule
+			if s and (rule.sound or rule.visual) then
+				if s.need and (s.glowing > 0 or not s.onBar) then
+					if not s.alerted then
+						s.alerted = true
+						-- A reminder that flickers (someone stepping out of view) doesn't spam.
+						if rule.sound and now - (s.lastAlert or -ALERT_REPEAT_MIN) >= ALERT_REPEAT_MIN and ns.PlayAlert then
+							s.lastAlert = now
+							ns.PlayAlert(r.label, nil, rule.sound)
+						end
+					end
+					if rule.visual then
+						shownVisuals[r.id] = { label = r.label, visual = rule.visual, reminder = r }
+					end
+				else
+					s.alerted = nil  -- stopped firing: the next start alerts again
+				end
+			end
+		end
+	else
+		-- Suppressed (dead, taxi, hidden in combat, ...) or testing: alert again afterwards.
+		for _, s in pairs(state) do s.alerted = nil end
+	end
+	if ns.SyncAlertVisuals then ns.SyncAlertVisuals(shownVisuals) end
 
 	if ns.OnStateUpdated then ns.OnStateUpdated() end
 end
@@ -881,19 +1132,31 @@ local function ReminderLine(r)
 	local rule = r.rule
 	local conds = {}
 	for _, c in ipairs(rule.conditions) do conds[#conds + 1] = ns.ConditionText(c) end
-	return ("%s%s|r %s | when: %s | glows: %s%s%s"):format(
+	local extra = ""
+	if rule.expiringSeconds then
+		extra = extra .. " | about to expire: " .. ns.LeadText(rule.expiringSeconds)
+	end
+	if rule.sound then extra = extra .. " | sound: " .. ns.SoundText(rule.sound) end
+	if rule.visual then extra = extra .. " | visual: " .. ns.VisualText(rule.visual) end
+	return ("%s%s|r %s | when: %s | glows: %s%s%s%s"):format(
 		on and "|cff80ff80" or "|cff999999", r.label,
 		on and (s.need and "|cffffff80NEEDED|r" or "not needed") or "off",
 		#conds > 0 and table.concat(conds, " AND ") or "always",
 		#rule.spells > 0 and table.concat(rule.spells, ", ") or "-",
 		#(rule.items or {}) > 0 and (" | items: " .. table.concat(rule.items, ", ")) or "",
-		(rule.itemFirst and s.carries) and " (item in bags, spells wait)" or "")
+		(rule.itemFirst and s.carries) and " (item in bags, spells wait)" or "",
+		extra)
+end
+
+-- "1 min", "30 s"; 0 = "never".
+function ns.LeadText(secs)
+	secs = tonumber(secs) or 0
+	if secs <= 0 then return "never" end
+	return (secs >= 60 and secs % 60 == 0) and ((secs / 60) .. " min") or (secs .. " s")
 end
 
 local function ExpiringText()
-	local secs = tonumber(ns.db.expiringSeconds) or 0
-	local t = (secs >= 60 and secs % 60 == 0) and ((secs / 60) .. " min") or (secs .. " s")
-	return ns.db.expiring and ("on, " .. t .. " or less left") or "off"
+	return ns.db.expiring and ("on, " .. ns.LeadText(ns.db.expiringSeconds) .. " or less left") or "off"
 end
 ns.ExpiringText = ExpiringText
 
@@ -914,9 +1177,17 @@ local function PrintDebug()
 		local s = state[r.id] or {}
 		Msg("  " .. ReminderLine(r))
 		if ns.IsReminderEnabled(r) then
-			Msg(("      why: %s | buttons glowing: %d"):format(tostring(s.reason or "?"), s.glowing or 0))
+			local lead = ns.RuleLead(r.rule)
+			Msg(("      why: %s | buttons glowing: %d | on bars: %s | about to expire at: %s | alerted: %s"):format(
+				tostring(s.reason or "?"), s.glowing or 0, tostring(s.onBar), lead and ns.LeadText(lead) or "off",
+				tostring(s.alerted and true or false)))
 		end
 	end
+	Msg("sound list: " .. tostring(ns.SoundsAvailable and ns.SoundsAvailable())
+		.. " | visual alerts: " .. tostring(ns.VisualsAvailable and ns.VisualsAvailable())
+		.. " | last alert: " .. tostring(ns.lastAlert or "none"))
+	if ns.AlertSpotsText then Msg("on-screen alerts: " .. ns.AlertSpotsText()) end
+	Msg("your recent buff casts (count while buffs are unreadable): " .. ns.OwnCastsText())
 	Msg("last error: " .. tostring(ns.lastErr or "none"))
 end
 
@@ -932,7 +1203,9 @@ local function PrintBars()
 			if kind == "spell" then ready = SpellReady(id) else ready = ItemReady(id) end
 			local hits = {}
 			for _, r in ipairs(reminders) do
-				if Matches(name, kind == "item" and r.items or r.spells) then hits[#hits + 1] = r.label end
+				local pats
+				if kind == "item" then pats = r.items else pats = r.spells end
+				if pats and Matches(name, pats) then hits[#hits + 1] = r.label end
 			end
 			Msg(("  %s (slot %d): %s %s \"%s\" ready=%s%s"):format(b:GetName() or "?", b.action, kind, tostring(id),
 				tostring(name), tostring(ready), #hits > 0 and (" -> |cffffff80" .. table.concat(hits, ", ") .. "|r") or ""))
@@ -980,8 +1253,9 @@ local function Help()
 	Msg("/vigil list  (your reminders and whether they're needed)")
 	Msg("/vigil add [self|party|single] <spell>[ = <buff>, <buff>]  (new reminder; * is a wildcard)")
 	Msg("     e.g. /vigil add party Arcane Intellect   or   /vigil add Demon Skin = Demon Skin, Demon Armor")
-	Msg("/vigil remove <spell>  (remove one you added)")
+	Msg("/vigil remove <name>  (delete a reminder)")
 	Msg("/vigil test  (glow every filled button for " .. TEST_SECONDS .. " s to preview the look)")
+	Msg("/vigil move  (how to move and size the on-screen alerts)")
 	Msg("/vigil bars  (what's on your bars and which reminder it belongs to)")
 	Msg("/vigil auras [unit]  (buff names on you or a unit, to get names right)")
 	Msg("/vigil debug  (internal state)")
@@ -1041,12 +1315,14 @@ SlashCmdList["SPELLVIGIL"] = function(msg)
 	elseif cmd == "remove" then
 		local c = ns.RemoveCustom("custom:" .. rest:lower()) or ns.RemoveCustom(rest)
 		if c then
-			Msg("removed " .. c.label .. ".")
+			Msg("deleted " .. c.label .. ".")
 			ns.ForceUpdate()
 			if ns.RefreshOptions then ns.RefreshOptions() end
 		else
-			Msg("no reminder you added is called '" .. rest .. "' (built-in ones can only be turned off).")
+			Msg("no reminder is called '" .. rest .. "'. /vigil list shows their names.")
 		end
+	elseif cmd == "move" then
+		Msg("move and size the on-screen alerts in HUD Edit Mode (Esc > Edit Mode): tick Show the alert frame in HUD Edit Mode in the Display tab first, then drag the Spell Vigil Alerts box or click it for its settings.")
 	elseif cmd == "help" or cmd == "?" then
 		Help()
 	else
@@ -1073,21 +1349,28 @@ local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 
-frame:SetScript("OnEvent", function(self, event, arg1)
+frame:SetScript("OnEvent", function(self, event, arg1, ...)
 	if event == "ADDON_LOADED" then
 		if arg1 == ADDON_NAME then InitDB() end
 		return
 	elseif event == "PLAYER_LOGIN" then
 		CollectButtons()
+		ns.AddExamples()
 		ns.BuildReminders()
 		if ns.BuildOptions then
 			local ok, err = pcall(ns.BuildOptions)
 			if not ok then ns.SetError("options", err) end
 		end
+		if ns.SetupEditMode then
+			local ok, err = pcall(ns.SetupEditMode)
+			if not ok then ns.SetError("edit mode", err) end
+		end
 		for _, ev in ipairs(RUNTIME_EVENTS) do
 			-- Unknown event names error on some clients; skip those.
 			pcall(self.RegisterEvent, self, ev)
 		end
+		pcall(self.RegisterUnitEvent, self, "UNIT_SPELLCAST_SENT", "player")
+		pcall(self.RegisterUnitEvent, self, "UNIT_SPELLCAST_SUCCEEDED", "player")
 		self:SetScript("OnUpdate", function(_, dt)
 			sinceUpdate = sinceUpdate + dt
 			if sinceUpdate < UPDATE_MIN then return end
@@ -1101,6 +1384,15 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 		wipe(spellNames)
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		CollectButtons()
+	elseif event == "UNIT_SPELLCAST_SENT" then
+		local target, castGUID = ...  -- arg1 = unit, then target, castGUID, spellID
+		local ok, err = pcall(ns.NoteCastSent, target, castGUID)
+		if not ok then ns.SetError("cast", err) end
+		return
+	elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+		local castGUID, spellID = ...  -- arg1 = unit, then castGUID, spellID
+		local ok, err = pcall(ns.NoteOwnCast, castGUID, spellID)
+		if not ok then ns.SetError("cast", err) end
 	end
 	ns.MarkDirty()
 end)
