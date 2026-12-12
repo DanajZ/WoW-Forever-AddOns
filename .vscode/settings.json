@@ -224,7 +224,8 @@
         "OBJECTIVE_TRACKER_COLOR",
         "DirtiableMixin",
         "GenerateClosure",
-        "PaperDollItemSlotButton_Update"
+        "PaperDollItemSlotButton_Update",
+        "DELETE"
     ],
     "Lua.type.weakUnionCheck": true
 }

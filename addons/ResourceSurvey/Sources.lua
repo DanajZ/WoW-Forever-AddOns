@@ -81,6 +81,28 @@ function S.ItemField(itemID, key)
 	return ok and v or nil
 end
 
+-- Vendors of an item: QuestieDB's (Classic data), corrected by what this account has seen at
+-- vendors on Forever (ns.db.vendors, recorded by Recorder.lua): a vendor whose wares were seen
+-- without the item is left out, and one seen selling it is added.
+function S.Vendors(itemID)
+	local list, seen = {}, {}
+	local known = ns.db.vendors or {}
+	for _, npcID in ipairs(S.ItemField(itemID, "vendors") or {}) do
+		local rec = known[npcID]
+		if not seen[npcID] and not (rec and rec.items and not rec.items[itemID]) then
+			seen[npcID] = true
+			list[#list + 1] = npcID
+		end
+	end
+	for npcID, rec in pairs(known) do
+		if not seen[npcID] and rec.items and rec.items[itemID] then
+			seen[npcID] = true
+			list[#list + 1] = npcID
+		end
+	end
+	return list
+end
+
 ---------------------------------------------------------------------------
 -- Zones: QuestieDB keys spawns by AreaTable id; waypoints need a UiMap id
 ---------------------------------------------------------------------------

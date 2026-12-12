@@ -142,7 +142,7 @@ function P.Rank(itemID)
 	table.sort(others, function(a, b) return a.rate > b.rate end)
 
 	local vendors = {}
-	for _, id in ipairs(S.ItemField(itemID, "vendors") or {}) do
+	for _, id in ipairs(S.Vendors(itemID)) do
 		local npc = S.Npc(id)
 		if npc then
 			local area = npc.spawns and next(npc.spawns)

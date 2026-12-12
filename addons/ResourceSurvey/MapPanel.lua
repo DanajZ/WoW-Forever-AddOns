@@ -280,6 +280,13 @@ function MP.Refresh()
 	h.Bar:SetMinMaxValues(0, math.max(1, state.total))
 	h.Bar:SetValue(state.ready)
 	h.Bar.Text:SetText(("%d / %d"):format(state.ready, state.total))
+	local recipe = PL.IsRecipe(plan)
+	h.AmountLabel:SetText(recipe and "Crafts" or "Amount")
+	h.syncing = true
+	h.Amount:SetMinMaxValues(recipe and 1 or 0, ns.MAX_COUNT)
+	if h.Delete.armedFor and h.Delete.armedFor ~= plan.id then h.Delete.Disarm(h.Delete) end
+	if not h.Amount:HasFocus() then h.Amount:SetValue(plan.count or (recipe and 1 or 0)) end
+	h.syncing = false
 	y = y - h:GetHeight() - 6
 	OnTheMap()
 
@@ -421,7 +428,7 @@ end
 ---------------------------------------------------------------------------
 local function BuildHeader()
 	local h = CreateFrame("Frame", nil, content)
-	h:SetHeight(64)
+	h:SetHeight(98)
 	h:SetPoint("TOPLEFT", 6, -6)
 	h:SetPoint("RIGHT", content, "RIGHT", -6, 0)
 	h.Icon = h:CreateTexture(nil, "ARTWORK")
@@ -449,7 +456,7 @@ local function BuildHeader()
 	local bar = CreateFrame("StatusBar", nil, h)
 	bar:SetPoint("TOPLEFT", h.Icon, "BOTTOMLEFT", 2, -8)
 	bar:SetPoint("RIGHT", -2, 0)
-	bar:SetHeight(12)
+	bar:SetHeight(16)
 	bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
 	bar:SetStatusBarColor(0.26, 0.42, 1)
 	local bg = bar:CreateTexture(nil, "BACKGROUND")
@@ -461,8 +468,71 @@ local function BuildHeader()
 		border:SetPoint("BOTTOMRIGHT", 3, -3)
 	end
 	bar.Text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	bar.Text:SetPoint("CENTER", 0, 1)
+	bar.Text:SetPoint("CENTER", 0, 0)
 	h.Bar = bar
+
+	-- amount: the planner's spinner (the profession window's craft count box)
+	h.AmountLabel = h:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	h.AmountLabel:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -14)
+	local amount = CreateFrame("EditBox", nil, h, "NumericInputSpinnerTemplate")
+	amount:SetPoint("LEFT", h.AmountLabel, "RIGHT", 34, 0)
+	amount.clampIfInputExceedsRange = true
+	amount:SetOnValueChangedCallback(function(_, value)
+		local plan = MP.Selected()
+		if h.syncing or not plan then return end
+		PL.SetCount(plan, value)
+		MP.Refresh()
+		if ns.Tracker then ns.Tracker.RefreshSoon() end
+	end)
+	amount:HookScript("OnEnter", function(self)
+		local plan = MP.Selected()
+		if not plan then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		if PL.IsRecipe(plan) then
+			GameTooltip_SetTitle(GameTooltip, "Crafts")
+			GameTooltip_AddNormalLine(GameTooltip, "How many times you want to craft " .. plan.title .. ". Reagent counts and the route follow it.", true)
+		else
+			GameTooltip_SetTitle(GameTooltip, "Amount")
+			GameTooltip_AddNormalLine(GameTooltip, "How many " .. plan.title .. " you want to have (bags and bank count). 0: no target.", true)
+		end
+		GameTooltip:Show()
+	end)
+	amount:HookScript("OnLeave", GameTooltip_Hide)
+	h.Amount = amount
+
+	h.Delete = CreateFrame("Button", nil, h, "UIPanelButtonTemplate")
+	h.Delete:SetText(DELETE .. " Plan")
+	h.Delete:SetSize(h.Delete:GetTextWidth() + 30, 22)
+	h.Delete:SetPoint("RIGHT", h, "RIGHT", -2, 0)
+	h.Delete:SetPoint("TOP", amount, "TOP", 0, 2)
+	-- two clicks: the first arms it for a few seconds (no StaticPopup, see Plans.AddDeleteEntry)
+	local function Disarm(b)
+		b.armedFor = nil
+		if b.timer then b.timer:Cancel() end
+		b.timer = nil
+		b:SetText(DELETE .. " Plan")
+	end
+	h.Delete.Disarm = Disarm
+	h.Delete:SetScript("OnClick", function(self)
+		local plan = MP.Selected()
+		if not plan then return end
+		if self.armedFor == plan.id then
+			Disarm(self)
+			PL.Delete(plan.id)
+			return
+		end
+		self.armedFor = plan.id
+		self:SetText("Click to Confirm")
+		if self.timer then self.timer:Cancel() end
+		self.timer = C_Timer.NewTimer(3, function() Disarm(self) end)
+	end)
+	h.Delete:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip_SetTitle(GameTooltip, "Delete this plan")
+		GameTooltip_AddNormalLine(GameTooltip, "Removes the plan and its route. Click twice to confirm.", true)
+		GameTooltip:Show()
+	end)
+	h.Delete:SetScript("OnLeave", GameTooltip_Hide)
 	return h
 end
 
@@ -495,10 +565,7 @@ local function BuildMenus()
 			root:CreateCheckbox("Track this plan",
 				function() return plan.tracked end,
 				function() PL.SetTracked(plan.id, not plan.tracked) end)
-			root:CreateButton("Delete plan", function()
-				PL.Delete(plan.id)
-				selectedStep = nil
-			end)
+			PL.AddDeleteEntry(root, plan)
 			root:CreateDivider()
 		end
 		root:CreateCheckbox("Show farm areas on the map",

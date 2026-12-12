@@ -108,6 +108,12 @@ local function BuildPanel()
 	Check("minimapStep", "Show the next step on the minimap", "The route's next step as its numbered marker, held on the minimap's edge while it's farther away. Also in the minimap's tracking menu.",
 		function() ns.MapOverlay.Refresh() end)
 
+	Section("Tracker")
+	Check("showTracker", "Show the tracker", "Your tracked plans' next steps and how many of each item you still need, on screen and styled like the quest tracker. Click a step for a waypoint. Also /survey tracker.",
+		function() ns.Tracker.Refresh() end)
+	Check("trackerAttach", "Attach it below the quest tracker", "Sits right under Blizzard's quest tracker (and Quest Cartography's route tracker) and moves down as they grow. Off: drag its header to move it.",
+		function() ns.Tracker.SetAttached(ns.db.trackerAttach) end)
+
 	Section("Mobs in the world")
 	Check("markPlates", "Mark mobs that drop what your plans need", "A small icon of the item next to their nameplate.",
 		function() ns.Markers.Rebuild() end)

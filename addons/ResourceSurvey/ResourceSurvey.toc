@@ -19,6 +19,7 @@ UI.lua
 Plans.lua
 MapPanel.lua
 MapOverlay.lua
+Tracker.lua
 Markers.lua
 Options.lua
 WorldGazetteer.lua
