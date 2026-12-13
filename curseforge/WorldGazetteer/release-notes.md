@@ -1,3 +1,3 @@
-## 1.1.0
+## 1.1.1
 
-- **New option: Mark completed quests** (off by default; turn it on in `/gaz options`). Quests your character has already turned in get a green check on their icon in the results list, in quest lists on every page and on the quest page itself. The quest page and the quest's tooltip also say "Completed".
+- **Fix:** the **Class** category under Quests was always empty. It now lists class quests (quests only some classes can take, or that are filed under a class), and you can search for them with `is:class`. Needs World Gazetteer Data 1.0.3.

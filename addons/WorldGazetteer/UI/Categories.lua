@@ -116,11 +116,11 @@ end
 function Build.quest()
 	local roots = {}
 	for _, def in ipairs({ { 1, ELITE or "Elite" }, { 81, DUNGEONS or "Dungeon" }, { 62, RAID or "Raid" }, { 41, PVP or "PvP" },
-		{ 21, CLASS or "Class" }, { 84, "Escort" } }) do
+		{ 84, "Escort" } }) do
 		roots[#roots + 1] = Node("quest/t" .. def[1], def[2], { type = Set(def[1]) })
 	end
 	Append(roots, BitNodes("quest", "Quest", "flagBits", "qflags", {
-		{ "repeatable", "Repeatable" }, { "foreverOnly", "Forever only" },
+		{ "classQuest", CLASS or "Class" }, { "repeatable", "Repeatable" }, { "foreverOnly", "Forever only" },
 	}))
 	return Append(roots, ZoneRoots("quest", "zone"))
 end
