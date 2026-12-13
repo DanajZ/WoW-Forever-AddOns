@@ -55,7 +55,11 @@ ROLE = {"questgiver": 1, "vendor": 2, "trainer": 4, "flightmaster": 8, "innkeepe
 NPC_FLAG_ROLES = {2: "questgiver", 4: "vendor", 8: "flightmaster", 16: "trainer", 128: "innkeeper", 256: "banker",
 	2048: "battlemaster", 4096: "auctioneer", 8192: "stablemaster", 16384: "repair"}
 # quest flag bits (index "qf")
-QF = {"repeatable": 1, "choice": 2, "items": 4, "spell": 8, "foreverOnly": 16, "breadcrumb": 32, "chain": 64}
+QF = {"repeatable": 1, "choice": 2, "items": 4, "spell": 8, "foreverOnly": 16, "breadcrumb": 32, "chain": 64, "classQuest": 128}
+# Class quests: RequiredClasses names some but not all classes, or the quest sorts under a class (ZoneOrSort < 0).
+# Quest type 21 is "Life" in QuestInfo, not "class", and no quest uses it.
+ALL_CLASSES = 0x5DF  # warrior paladin hunter rogue priest shaman mage warlock druid
+CLASS_SORTS = {-61, -81, -82, -141, -161, -162, -261, -262, -263}
 
 HEADER = [
 	"## Interface: 16001",
@@ -689,7 +693,9 @@ def _Quests(ctx, writer):
 		writer.Record(f"Q-{quest}", record)
 		qf = ((QF["repeatable"] if sflags & 1 else 0) | (QF["choice"] if choice else 0) | (QF["items"] if rew or choice else 0)
 			| (QF["spell"] if record.get("spell") else 0) | (QF["foreverOnly"] if quest not in ctx.cQuests else 0)
-			| (QF["breadcrumb"] if record.get("bc") else 0) | (QF["chain"] if record.get("nic") or record.get("prev") or record.get("pg") or record.get("ps") else 0))
+			| (QF["breadcrumb"] if record.get("bc") else 0)
+			| (QF["classQuest"] if ((record.get("classes") or 0) & ALL_CLASSES) not in (0, ALL_CLASSES) or zone in CLASS_SORTS else 0)
+			| (QF["chain"] if record.get("nic") or record.get("prev") or record.get("pg") or record.get("ps") else 0))
 		zoneKey = zone if zone >= 0 else 32768 + (-zone)
 		lvl = record.get("lvl", 0)
 		entries.append((quest, title, {"level": lvl if lvl > 0 else 0, "requiredLevel": record.get("rl"), "zone": zoneKey,

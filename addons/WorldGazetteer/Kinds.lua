@@ -276,7 +276,7 @@ Kinds.object = {
 
 local QUEST_TYPES = { { 1, G("ELITE", "Elite"), "elite", "group" }, { 41, G("PVP", "PvP"), "pvp" }, { 62, G("RAID", "Raid"), "raid" },
 	{ 81, G("DUNGEONS", "Dungeon"), "dungeon" }, { 82, "World Event", "event", "holiday" }, { 83, "Legendary", "legendary" },
-	{ 84, "Escort", "escort" }, { 21, "Class", "class" } }
+	{ 84, "Escort", "escort" } }
 
 Kinds.quest = {
 	key = "quest", letter = "Q", index = "Quest", label = G("QUESTS_LABEL", "Quests"), one = "Quest",
@@ -292,7 +292,7 @@ Kinds.quest = {
 		{ key = "qflags", tokens = { "is", "has" }, type = "bits", field = "qflags", label = "Has", values = Bits({
 			{ "repeatable", "Repeatable", "daily", "repeat" }, { "choice", "Reward choice", "choose" }, { "items", "Item reward", "loot", "reward" },
 			{ "spell", "Spell reward" }, { "foreverOnly", "Forever only", "forever", "new" }, { "breadcrumb", "Breadcrumb" },
-			{ "chain", "Part of a chain", "chained" },
+			{ "chain", "Part of a chain", "chained" }, { "classQuest", G("CLASS", "Class") .. " quest", "class" },
 		}, "flagBits", "Quest") },
 		{ key = "zone", tokens = { "zone", "in", "z" }, type = "zone", field = "zone", label = G("ZONE", "Zone") },
 	},

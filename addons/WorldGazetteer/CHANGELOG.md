@@ -1,5 +1,7 @@
 # World Gazetteer changelog (formerly ForeverDB)
 
+- Fix: the **Class** category under Quests was always empty, because it looked for quest type 21, which isn't a class marker. Class quests (804, those limited to some classes or filed under a class) now carry their own flag: the Class category lists them, and the search filter is `is:class`.
+
 - New option **Mark completed quests** (off by default; turn it on in `/gaz options`): quests this character has turned in get a green check on their icon in the results list, in quest rows on every page and on the quest page, plus a "Completed" line on the quest page and in its tooltip.
 - Everloot drop rates refreshed. CurseForge uploads now declare World Gazetteer Data as a required dependency (`curseforge/WorldGazetteer/relations.json`).
 - Fix (data): Ever After (82062) again has its quest giver, the Rugged Traveler, and is marked as set inside Blackrock Depths. A data refresh had dropped the hand-made fix, so Quest Cartography sent you to the Rugged Traveler in Burning Steppes instead of the BRD run. Everloot drop rates refreshed (as of 2026-12-08).
