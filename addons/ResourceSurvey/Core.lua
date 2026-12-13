@@ -124,6 +124,7 @@ local function Debug()
 	print("  saved plans:", #ns.Plans.List() .. ", tracked " .. #ns.Plans.Tracked())
 	print("  markers:", ns.Markers.Status())
 	print("  tracker:", ns.Tracker.Status())
+	print("  Farm Reagents button:", (ns.db.professionButton and "on" or "off") .. ", " .. (ns.professionButtonSpot or "not placed yet"))
 	print("  database:", ns.DB.Ready() and "WorldGazetteer ready" or "WorldGazetteer data MISSING (WorldGazetteer_Data)")
 	for _, plan in ipairs(ns.Plans.Tracked()) do
 		print("   ", plan.id, plan.title, #(plan.route or {}) .. " stops, " .. #(plan.unsourced or {}) .. " without source")
