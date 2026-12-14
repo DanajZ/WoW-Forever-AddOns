@@ -1,4 +1,4 @@
-## 1.3.0
+## 1.4.0
 
-- **New:** the route line can also be shown on the minimap, from your arrow to your current step, through the same flight points, docks and zone crossings as the world map line, cut off at the minimap's edge. Off by default: turn on **Route line on the minimap** in the options (Esc > Options > AddOns > Quest Cartography, under "Showing the route").
-- **Fix:** the route line on the world map ran through every step, so a later leg that walks back over the same ground looked like a second way to go, or like where you'd been. The line now goes only from you to your current step; the steps after it keep their numbered markers.
+- **New:** choose where items are bought. Right-click a "Buy ... at the auction house" step and pick **Auction house > Least travel (any)**, **My faction's** or **Goblin (neutral)** (Booty Bay, Gadgetzan, Everlook, ...). The route is planned again with your choice. The default, Least travel, works as before.
+- **Fix:** buying an item could send a Horde character to Auctioneer Quickcoin at Three Corners in Redridge Mountains, which only the Alliance can use. The Horde now goes to the Quickcoin in the Barrens and the Alliance to the one in Redridge.

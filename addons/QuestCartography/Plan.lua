@@ -516,30 +516,65 @@ local CITY_YARDS = 200      -- NPCs of one service this close together are one s
 local BUY_SLACK = 30        -- seconds: a stop this close to the cheapest one goes as early as it can
 local services = {}         -- cache: [role] = { place }
 
+-- Service NPCs the data calls friendly to both factions while each spawn serves only one: the
+-- faction each zone's spawn belongs to. [npcID] = { [zone areaID] = "Alliance" | "Horde" }
+local SPAWN_FACTION = {
+	-- Auctioneer Quickcoin (Forever-only): QuestieDB says friendly to both; the Redridge one, at
+	-- Three Corners, is out of reach for the Horde (reported in-game, Dec 2026)
+	[258878] = { [17] = "Horde", [44] = "Alliance" },
+}
+
+-- Whether an NPC serves both factions (a goblin town's auctioneer): friendly or neutral to each
+local function ServesBoth(api, id)
+	local ok, r = pcall(api.Get, "npc", id)
+	return ok and type(r) == "table" and (r.ally or 0) >= 1 and (r.horde or 0) >= 1
+end
+
 -- Every NPC of a service you can use, as places: WorldGazetteer's auctioneers or bankers friendly
--- (or neutral) to your faction, their spawns grouped by town
+-- (or neutral) to your faction, their spawns grouped by town. goblin: the place serves both factions.
 function PL.ServicePlaces(role)
 	if services[role] then return services[role] end
 	local api = rawget(_G, "WorldGazetteer")
 	if not (api and api.IsReady() and api.Query) then return {} end
-	local faction = UnitFactionGroup("player") == "Alliance" and "alliance" or "horde"
+	local mine = UnitFactionGroup("player")
+	local faction = mine == "Alliance" and "alliance" or "horde"
 	local ok, ids = pcall(api.Query, "role:" .. role .. " faction:" .. faction .. ",neutral", "npc")
 	local list = {}
 	for _, id in ipairs(ok and ids or {}) do
+		local sides = SPAWN_FACTION[id]
+		local both = ServesBoth(api, id)
 		for _, p in ipairs(ns.Places.Spawns("npc", id).points) do
+			local side = sides and sides[p.area]
 			local near = false
 			for _, h in ipairs(list) do
 				local d = T.Distance(h.w, p.w)
 				if d and d <= CITY_YARDS then near = true break end
 			end
-			if not near then
+			if not near and not (side and side ~= mine) then
 				list[#list + 1] = { uiMap = p.uiMap, x = p.x, y = p.y, area = p.area, w = p.w,
-					name = ns.Places.Name("npc", id), kind = "npc", id = id }
+					name = ns.Places.Name("npc", id), kind = "npc", id = id, goblin = both and not side }
 			end
 		end
 	end
 	services[role] = list
 	ns.Log(("%s: %d places (%d NPCs)"):format(role, #list, ok and ids and #ids or 0))
+	return list
+end
+
+-- The auction houses the player's choice allows (ns.db.auctionHouse): all of them, only their
+-- faction's, or only the goblins'. When the choice leaves none, all of them.
+local function AuctionHouses()
+	local all = PL.ServicePlaces("auctioneer")
+	local want = ns.db.auctionHouse
+	if want ~= "faction" and want ~= "goblin" then return all end
+	local list = {}
+	for _, h in ipairs(all) do
+		if h.goblin == (want == "goblin") then list[#list + 1] = h end
+	end
+	if #list == 0 then
+		ns.Log(("auction house: no %s ones known, using all of them"):format(want))
+		return all
+	end
 	return list
 end
 
@@ -552,7 +587,7 @@ local function InsertBuys(flat, buys, here, stats)
 	stats.buys = #buys
 	local function W(i) return i == 0 and here or flat[i].place.w end
 	for _, b in ipairs(buys) do
-		local houses = PL.ServicePlaces(b.bank and "banker" or "auctioneer")
+		local houses = b.bank and PL.ServicePlaces("banker") or AuctionHouses()
 		local last = #flat + 1   -- the latest place it can go: right before the turn-in
 		for i, t in ipairs(flat) do
 			if t.quest == b.quest and t.kind == "turnin" then last = i break end
@@ -838,6 +873,21 @@ function PL.SetBuying(itemID, on)
 	local name = ns.Places.Name("item", itemID)
 	ns.Print(on and ("buying %s instead of gathering it: left out of the route."):format(name)
 		or ("gathering %s again: back in the route."):format(name))
+	PL.Build()
+end
+
+-- Which auction houses items are bought at: "any" (least travel), "faction" or "goblin"
+PL.AUCTION_HOUSES = {
+	{ "any", "Least travel (any)" },
+	{ "faction", "My faction's" },
+	{ "goblin", "Goblin (neutral)" },
+}
+function PL.SetAuctionHouse(which)
+	if ns.db.auctionHouse == which then return end
+	ns.db.auctionHouse = which
+	for _, a in ipairs(PL.AUCTION_HOUSES) do
+		if a[1] == which then ns.Print("auction house for items you buy: " .. a[2] .. ".") end
+	end
 	PL.Build()
 end
 

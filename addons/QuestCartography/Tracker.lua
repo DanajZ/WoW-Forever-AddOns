@@ -118,6 +118,16 @@ function TR.AddBuyOptions(menu, qid)
 	end
 end
 
+-- A submenu choosing which auction houses items are bought at (PL.SetAuctionHouse)
+function TR.AddAuctionHouseChoice(menu)
+	local sub = menu:CreateButton("Auction house")
+	for _, a in ipairs(PL.AUCTION_HOUSES) do
+		local which = a[1]
+		sub:CreateRadio(a[2], function() return (ns.db.auctionHouse or "any") == which end,
+			function() ns.SafeCall("auction house", PL.SetAuctionHouse, which) end)
+	end
+end
+
 function TR.StepMenu(owner, step)
 	if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
 	MenuUtil.CreateContextMenu(owner, function(_, root)
@@ -127,6 +137,9 @@ function TR.StepMenu(owner, step)
 			root:CreateButton("Not done", function() PL.SetSkipped(step, false) end)
 		else
 			root:CreateButton("Mark as done (skip)", function() PL.SetSkipped(step, true) end)
+		end
+		for _, e in ipairs(step.tasks) do
+			if e.task.buy then TR.AddAuctionHouseChoice(root) break end
 		end
 		local seen = {}
 		for _, e in ipairs(step.tasks) do
