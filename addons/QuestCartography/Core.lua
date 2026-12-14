@@ -23,6 +23,7 @@ local DEFAULTS = {
 	autoPrereqs = true,     -- adding a quest also adds the quests it needs first
 	skipDungeons = false,   -- leave dungeon and raid quests out of the route
 	bankItems = false,      -- objective items in your bank: a stop at a banker instead of gathering them
+	auctionHouse = "any",   -- where to buy items: "any" (least travel), "faction" (your faction's), "goblin" (neutral)
 	dungeonsLast = false,   -- dungeon runs (and what waits on them) at the end of the route
 	travelSpeed = 0,        -- ground speed in yards/second; 0: by level (on foot, or a mount from 40)
 	showTracker = true,     -- the on-screen route tracker
@@ -168,6 +169,7 @@ local function DebugLines(logLines)
 	local buying = {}
 	for itemID in pairs(ns.cdb.buying) do buying[#buying + 1] = ns.Places.Name("item", itemID) .. " (" .. itemID .. ")" end
 	out[#out + 1] = "  buying instead of gathering: " .. (#buying > 0 and table.concat(buying, ", ") or "none")
+		.. "  (auction house: " .. tostring(ns.db.auctionHouse) .. ")"
 	local banked = {}
 	for itemID, n in pairs(ns.cdb.bank) do banked[#banked + 1] = ns.Places.Name("item", itemID) .. " x" .. n end
 	out[#out + 1] = ("  bank items: %s, bank %s; seen in the bank: %s"):format(ns.db.bankItems and "on" or "off",
