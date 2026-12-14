@@ -1,5 +1,7 @@
 # Spell Vigil changelog (formerly BuffReminder)
 
+- Fixed a Lua error (Editor.lua:65) when reopening the Spell Vigil window after closing it with the reminder editor open. The editor now closes with the window instead of coming back empty.
+
 - Buff reminders now clear in combat when you fix them. In combat the game hides other players' buffs from addons, so a reminder stayed up until combat ended. Now Spell Vigil remembers who lacked the buff and follows your own casts: "nobody has yours" (Soulstone) clears once you cast it, "anyone in group lacks it" (Arcane Intellect, Fortitude, Mark of the Wild) once you've cast it on each of them or cast the group version (Arcane Brilliance, Prayer of Fortitude, Gift of the Wild, ...), and your own buffs once you cast them. `/vigil debug` lists the casts it counted.
 - The Visual dropdown under Alert when it starts glowing has a new first choice, Action bar border: the alert icon gets the same spinning border as your action bar buttons, in the color from the Display tab.
 - The reminders window's tip under the list is one line again (it spilled over the bottom edge); the full tip is on the Add Reminder button's tooltip.

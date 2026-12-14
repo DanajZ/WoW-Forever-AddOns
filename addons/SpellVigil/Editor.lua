@@ -62,9 +62,9 @@ local function ConditionMenu(row)
 	return function(_, root)
 		for _, def in ipairs(ns.CONDITIONS) do
 			root:CreateRadio(def.text,
-				function() return work.conditions[row.index] and work.conditions[row.index].type == def.key end,
+				function() return work and work.conditions[row.index] and work.conditions[row.index].type == def.key end,
 				function()
-					local c = work.conditions[row.index]
+					local c = work and work.conditions[row.index]
 					if not c then return end
 					c.type = def.key
 					if not def.names then c.names = {} end
@@ -347,7 +347,7 @@ local function Build(owner)
 	editor.TestAlert = test
 
 	editor.SoundLabel, editor.SoundDD = DropdownRow("Sound",
-		function() return ns.SoundText(work.sound) end,
+		function() return work and ns.SoundText(work.sound) or "" end,
 		"Plays once each time this reminder starts glowing. Same sounds as Cooldown Settings; "
 		.. "click the speaker in the list to hear one.")
 	editor.SoundDD:SetupMenu(function(_, root)
@@ -358,7 +358,7 @@ local function Build(owner)
 	end)
 
 	editor.VisualLabel, editor.VisualDD = DropdownRow("Visual",
-		function() return ns.VisualText(work.visual) end,
+		function() return work and ns.VisualText(work.visual) or "" end,
 		"Shows the reminder's icon on screen with this border while it glows. "
 		.. "Action bar border is the same border as on your action bars.")
 	editor.VisualDD:SetupMenu(function(_, root)
@@ -386,7 +386,10 @@ local function Build(owner)
 	end)
 	editor.Save = save
 
-	editor:SetScript("OnHide", function()
+	editor:SetScript("OnHide", function(self)
+		-- Closing the Spell Vigil window hides the editor with it. Close it for
+		-- real, or it would come back with the window without a rule loaded.
+		self:Hide()
 		work, editingID = nil, nil
 		for _, row in ipairs(condRows) do row.Names:ClearFocus() end
 	end)

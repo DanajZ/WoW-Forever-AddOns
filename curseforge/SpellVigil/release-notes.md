@@ -1,3 +1,7 @@
+## 1.1.1
+
+- Fixed a Lua error when reopening the Spell Vigil window after closing it with the reminder editor open. The editor now closes with the window.
+
 ## 1.1.0
 
 - **Example reminders for every class**, added turned off so nothing changes until you turn one on: Arcane Intellect, Fortitude, Mark of the Wild, blessings, auras, shields and imbues, shouts, poisons, aspects, pets, conjured food, water and stones, and more. Gear menu > Add example reminders adds missing ones again.
