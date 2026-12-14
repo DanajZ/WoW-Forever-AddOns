@@ -371,11 +371,15 @@ local function BuildPlayerFrame(page, db)
 		"Shows your health on the player frame's health bar. With both on, it's laid out like the target frame: "
 		.. "the value at the left and the percent at the right below full health, and your total health at full "
 		.. "health while you mouse over the bar. Blizzard's own status text on "
-		.. "this bar is hidden while either is on. /gilt health percent and /gilt health value toggle them.")
+		.. "this bar is hidden while either is on. \"Always show\" keeps the numbers on your health and mana bars "
+		.. "up all the time, including the totals at full. /gilt health percent, /gilt health value and "
+		.. "/gilt health always toggle them.")
 	page:Check("Show my health percentage", 0,
 		function() return hdb.percent end, function(v) hdb.percent = v; HChanged() end)
 	page:Check("Show my health value", 0,
 		function() return hdb.value end, function(v) hdb.value = v; HChanged() end)
+	page:Check("Always show my health and mana numbers (no mouseover needed)", 0,
+		function() return hdb.always end, function(v) hdb.always = v; HChanged() end)
 
 	local T = ns.TargetHealth
 	local tdb = db[T.key]
