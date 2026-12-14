@@ -176,6 +176,11 @@ local function FormatNumber(n)
 	return tostring(n)
 end
 
+local function AbbreviateNumber(n)
+	if AbbreviateLargeNumbers then return AbbreviateLargeNumbers(n) end
+	return FormatNumber(n)
+end
+
 local function SetNameHidden(hide)
 	if not PlayerName then return end
 	if hide then
@@ -199,13 +204,24 @@ local function UpdateText()
 	end
 
 	local cur, max = UnitXP("player") or 0, UnitXPMax("player") or 0
-	valueText:SetText(FormatNumber(cur) .. " / " .. FormatNumber(max))
 	pctText:SetText(math.floor(cur / max * 100) .. "%")
 
-	-- Centered where the name is, unless that would run into the percent.
+	-- Full numbers when they fit beside the percent, else abbreviated
+	-- ("178 K / 210 K") so they stay inside the frame's border.
+	local room = textFrame:GetWidth() - TEXT_INSET * 2 - pctText:GetStringWidth() - 4
+	valueText:SetText(FormatNumber(cur) .. " / " .. FormatNumber(max))
+	if valueText:GetStringWidth() > room then
+		valueText:SetText(AbbreviateNumber(cur) .. " / " .. AbbreviateNumber(max))
+	end
+
+	-- Centered where the name is, unless that would run into the percent;
+	-- never past the strip's left end.
 	valueText:ClearAllPoints()
 	local half = textFrame:GetWidth() / 2
-	if valueText:GetStringWidth() / 2 > half - TEXT_INSET - pctText:GetStringWidth() - 4 then
+	local width = valueText:GetStringWidth()
+	if width > room then
+		valueText:SetPoint("LEFT", textFrame, "LEFT", TEXT_INSET, 0)
+	elseif width / 2 > half - TEXT_INSET - pctText:GetStringWidth() - 4 then
 		valueText:SetPoint("RIGHT", pctText, "LEFT", -4, 0)
 	else
 		valueText:SetPoint("CENTER", textFrame, "CENTER", 0, 0)

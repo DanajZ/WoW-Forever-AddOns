@@ -232,7 +232,8 @@
         "HUD_EDIT_MODE_RESET_POSITION",
         "HUD_EDIT_MODE_INSTRUCTIONS_CLICK_TO_EDIT",
         "EditModeMagnetismManager",
-        "ColorManager"
+        "ColorManager",
+        "PlayerFrame_GetManaBar"
     ],
     "Lua.type.weakUnionCheck": true
 }

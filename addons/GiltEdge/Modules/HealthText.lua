@@ -43,10 +43,12 @@ local M = {
 	defaults = {
 		percent = false,
 		value = false,
+		always = false, -- numbers on the health and mana bars without mouseover
 	},
 	HelpLines = {
 		"/gilt health percent [on | off]  (your health % on the player frame; no on/off toggles)",
 		"/gilt health value [on | off]  (your health numbers on the player frame)",
+		"/gilt health always [on | off]  (always show your health and mana numbers, no mouseover needed)",
 		"/gilt plates percent [on | off]  (health % on nameplates)",
 		"/gilt plates value [on | off]  (health numbers on nameplates)",
 		"/gilt plates hurt [on | off]  (nameplate health text only below full health)",
@@ -138,6 +140,29 @@ local function SetPercent(fs, unit, value, maxValue)
 	end
 end
 
+-- The same for a power bar (mana, rage, energy).
+local function SetPowerPercent(fs, unit, value, maxValue)
+	if Accessible(value) and Accessible(maxValue) then
+		fs:SetText(math.ceil(value / maxValue * 100) .. "%")
+		return
+	end
+	if UnitPowerPercent and CurveConstants and CurveConstants.ScaleTo100 then
+		fs:SetFormattedText("%.0f%%", UnitPowerPercent(unit, nil, false, CurveConstants.ScaleTo100))
+	else
+		fs:SetText("")
+	end
+end
+
+-- HurtAlpha / FullAlpha for a power bar, from the bar's own values (the
+-- player's power is plain; if it ever isn't, show the numbers).
+local function PowerAlphas(value, maxValue)
+	if Accessible(value) and Accessible(maxValue) and value ~= nil and maxValue ~= nil then
+		if value < maxValue then return 1, 0 end
+		return 0, 1
+	end
+	return 1, 0
+end
+
 ---------------------------------------------------------------------------
 -- Unit frame bar text (player, target, target of target)
 ---------------------------------------------------------------------------
@@ -153,7 +178,9 @@ end
 --   rightInset  the RIGHT anchor's x offset (Blizzard's RightText offset)
 --   Format      number formatter
 --   totalOnHover  in "full" mode, show the total at full health only while
---               the mouse is over the bar
+--               the mouse is over the bar (true, or a function returning it)
+--   power       a power bar (mana, rage, energy): percent and full/hurt come
+--               from power, and an empty bar still shows its numbers
 local barTexts = {}
 
 local function BlizzardTexts(bar)
@@ -188,8 +215,9 @@ local function UpdateBarText(o)
 	local _, maxValue = bar:GetMinMaxValues()
 	local unit = bar.unit or o.unit
 	o.secret = not (Accessible(value) and Accessible(maxValue))
-	-- No max yet, or dead (Blizzard shows its DEAD text).
-	if (Accessible(maxValue) and (maxValue or 0) <= 0) or (Accessible(value) and (value or 0) <= 0) then
+	-- No max yet, or dead (Blizzard shows its DEAD text). Power can be 0.
+	local dead = not o.power and Accessible(value) and (value or 0) <= 0
+	if (Accessible(maxValue) and (maxValue or 0) <= 0) or dead then
 		holder:Hide()
 		return
 	end
@@ -203,22 +231,27 @@ local function UpdateBarText(o)
 	left:SetAlpha(1)
 	right:SetAlpha(1)
 
+	local setPct = o.power and SetPowerPercent or SetPercent
 	if mode == "percent" then
-		SetPercent(center, unit, value, maxValue)
+		setPct(center, unit, value, maxValue)
 	elseif mode == "value" then
 		center:SetText(fmt(value))
 	elseif mode == "full" then
 		left:SetText(fmt(value))
-		SetPercent(right, unit, value, maxValue)
+		setPct(right, unit, value, maxValue)
 		center:SetText(fmt(maxValue))
-		local hurt = SafeAlpha(HurtAlpha, unit, o.name .. " alpha")
+		local hurt, full
+		if o.power then
+			hurt, full = PowerAlphas(value, maxValue)
+		else
+			hurt = SafeAlpha(HurtAlpha, unit, o.name .. " alpha")
+			full = SafeAlpha(FullAlpha, unit, o.name .. " alpha")
+		end
 		left:SetAlpha(hurt)
 		right:SetAlpha(hurt)
-		if o.totalOnHover and not o.hovered then
-			center:SetAlpha(0)
-		else
-			center:SetAlpha(SafeAlpha(FullAlpha, unit, o.name .. " alpha"))
-		end
+		local onHover = o.totalOnHover
+		if type(onHover) == "function" then onHover = onHover() end
+		center:SetAlpha((onHover and not o.hovered) and 0 or full)
 	end
 	holder:Show()
 end
@@ -306,35 +339,71 @@ local function PlayerHealthBar()
 	return container and container.HealthBar
 end
 
+local function PlayerManaBar()
+	if PlayerFrame_GetManaBar then
+		local ok, bar = pcall(PlayerFrame_GetManaBar)
+		if ok and bar then return bar end
+	end
+	local content = PlayerFrame and PlayerFrame.PlayerFrameContent
+	local main = content and content.PlayerFrameContentMain
+	local area = main and main.ManaBarArea
+	return area and area.ManaBar
+end
+
+-- Health layout from the percent/value options; "always" alone gives the
+-- full layout (value and percent below full, the total at full).
+local function PlayerMode()
+	if not db then return "off" end
+	if db.percent and db.value then return "full" end
+	if db.percent then return "percent" end
+	if db.value then return "value" end
+	if db.always then return "full" end
+	return "off"
+end
+
+local function TotalOnHover() return not (db and db.always) end
+
 local playerText = NewBarText({
 	name = "healthText",
 	unit = "player",
-	totalOnHover = true,
+	totalOnHover = TotalOnHover,
 	GetBar = PlayerHealthBar,
-	Mode = function()
-		if not db then return "off" end
-		if db.percent and db.value then return "full" end
-		if db.percent then return "percent" end
-		if db.value then return "value" end
-		return "off"
-	end,
+	Mode = PlayerMode,
 })
+
+-- Mana (or rage, energy): only with "always", in the same layout as health.
+local manaText = NewBarText({
+	name = "manaText",
+	unit = "player",
+	power = true,
+	onBar = true, -- Blizzard's mana text lives on the bar itself
+	totalOnHover = TotalOnHover,
+	GetBar = PlayerManaBar,
+	Mode = function() return (db and db.always) and PlayerMode() or "off" end,
+})
+
+local function UpdatePlayerTexts()
+	SafeUpdateBarText(playerText)
+	SafeUpdateBarText(manaText)
+end
 
 function M.OnLogin(saved)
 	db = saved
-	if not BuildBarText(playerText) then
-		ns.SetError("healthText", "player health bar not found")
-		return
-	end
+	if not BuildBarText(playerText) then ns.SetError("healthText", "player health bar not found") end
+	if not BuildBarText(manaText) then ns.SetError("manaText", "player mana bar not found") end
 	local ev = CreateFrame("Frame")
 	ev:RegisterEvent("PLAYER_ENTERING_WORLD")
-	ev:SetScript("OnEvent", function() SafeUpdateBarText(playerText) end)
-	SafeUpdateBarText(playerText)
+	pcall(ev.RegisterEvent, ev, "UNIT_DISPLAYPOWER") -- form changes: mana <-> rage/energy
+	ev:SetScript("OnEvent", function(_, event, unit)
+		if event == "UNIT_DISPLAYPOWER" and unit ~= "player" then return end
+		C_Timer.After(0, UpdatePlayerTexts)
+	end)
+	UpdatePlayerTexts()
 end
 
 function M.OnSettingChanged(saved)
 	db = saved
-	SafeUpdateBarText(playerText)
+	UpdatePlayerTexts()
 end
 
 ---------------------------------------------------------------------------
@@ -764,6 +833,7 @@ function M.Slash(saved, msg)
 	if not target then target = msg:match("^(%a+)$") end
 	if target ~= "health" and target ~= "plates" then return false end
 	local known = kind == "percent" or kind == "value" or ((kind == "hurt" or kind == "name") and target == "plates")
+		or (kind == "always" and target == "health")
 	if not known then
 		for _, line in ipairs(M.HelpLines) do ns.Msg(line) end
 		return true
@@ -799,7 +869,11 @@ function M.Slash(saved, msg)
 		end
 		db[kind] = v
 		ns.SettingChanged(M)
-		ns.Msg(("player frame %s %s."):format(LABEL[kind], v and "on" or "off"))
+		if kind == "always" then
+			ns.Msg("player frame health and mana numbers " .. (v and "always shown." or "shown on mouseover."))
+		else
+			ns.Msg(("player frame %s %s."):format(LABEL[kind], v and "on" or "off"))
+		end
 	else
 		local v = ParseSwitch(rest, P.Get(kind))
 		if v == nil then
@@ -815,10 +889,11 @@ function M.Slash(saved, msg)
 end
 
 function M.Debug(saved)
-	ns.Msg(("percent=%s value=%s canaccessvalue=%s UnitHealthPercent=%s"):format(tostring(saved.percent),
-		tostring(saved.value), tostring(canaccessvalue ~= nil),
+	ns.Msg(("percent=%s value=%s always=%s canaccessvalue=%s UnitHealthPercent=%s"):format(tostring(saved.percent),
+		tostring(saved.value), tostring(saved.always), tostring(canaccessvalue ~= nil),
 		tostring(UnitHealthPercent ~= nil)))
 	BarTextDebug(playerText)
+	BarTextDebug(manaText)
 end
 
 function P.Debug(saved)
