@@ -23,7 +23,9 @@ local MAX_PREREQ_DEPTH = 25
 -- 7: a run uses one entrance (Blackrock Depths switched between its two halfway).
 -- 8: of orders with (nearly) the same travel, tasks are done at the first visit near them.
 -- 9: items you buy instead of gathering are a stop at the auction house that adds the least travel.
-local ROUTE_VERSION = 9
+-- 10: a target with no spawns whose zone is a dungeon (J'eevee in Scholomance) is part of that dungeon's run;
+--     an event objective with a known spot (Scarlet Diversions' command tent) is a step there.
+local ROUTE_VERSION = 10
 local notes = {}       -- [questID] = { text } from the last build: what couldn't be placed
 local state            -- PL.State() cache, dropped by PL.Invalidate()
 local flightHintShown  -- the "open a flight master's map" message was printed this session

@@ -17,10 +17,9 @@ Find quests worth an entry with `python tools/dropdata/dropdata.py missing`.
 
 QUESTS = {
 	82062: {  # Ever After (56)
-		"start": [("c", 222530)],  # Rugged Traveler
 		"inside": 1584,            # Blackrock Depths
-		"why": "Rugged Traveler on a hidden ledge above the lava east of the Ring of Law starts and ends it (Forever "
-			"Dungeon Journal; Wowhead lists no starter). QuestieDB has the ender only, with spawns in Burning Steppes.",
+		"why": "Rugged Traveler (222530) on a hidden ledge above the lava east of the Ring of Law starts and ends it "
+			"(Forever Dungeon Journal). QuestieDB now has both, but no position inside the dungeon.",
 	},
 }
 

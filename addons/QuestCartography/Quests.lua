@@ -660,7 +660,16 @@ function Q.Tasks(id, here)
 	if event then
 		-- a scripted event or an area to explore (Mother's Milk: get poisoned by Mother Smolderweb),
 		-- on top of any kills and items: the quest log has it as its own line, so it's tracked there
-		Unplaced(event, { type = "event", name = r.endt ~= "" and r.endt or nil, count = 1 }, "no location")
+		local obj = { type = "event", name = r.endt ~= "" and r.endt or nil, count = 1 }
+		-- where it happens, when QuestieDB knows (its triggerEnd: Scarlet Diversions' command tent)
+		local place, door = P.EventPlace(r.te, near)
+		if place then
+			tasks[#tasks + 1] = { kind = "objective", label = event, place = place, questOnly = true, obj = obj }
+		elseif door then
+			Inside(door, event, obj)
+		else
+			Unplaced(event, obj, "no location")
+		end
 	elseif #AsList(r.kill) + #AsList(r.item) == 0 and r.ot and #r.ot > 0 and #AsList(r.cast) == 0 then
 		-- objectives the database has only as text
 		Unplaced(tostring(r.ot[1]), nil, "no location")

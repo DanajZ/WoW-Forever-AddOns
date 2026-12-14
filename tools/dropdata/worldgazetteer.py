@@ -616,7 +616,8 @@ def _Objects(ctx, writer, classicSpawns):
 #   child {quest...}, skill {skill, value}, mrep {faction, value} minimum reputation,
 #   xto {quest...} exclusive to: only one of these and this quest can be done (QuestieDB exclusiveTo and the
 #   other members of the CMaNGOS ExclusiveGroup), auc {quest...} no longer offered once one of these is done,
-#   inside area: started and ended inside this instance (overrides.py)
+#   inside area: started and ended inside this instance (overrides.py),
+#   te {area: [x, y...] tenths of a percent} where the event objective happens (QuestieDB triggerEnd)
 def _Quests(ctx, writer):
 	ids = sorted(set(ctx.cQuests) | {i for i, q in ctx.qQuest.items() if q.get("name")})
 	exclGroups = {}  # positive ExclusiveGroup -> member quests (negative groups mean "all of them", not exclusive)
@@ -668,6 +669,12 @@ def _Quests(ctx, writer):
 		exclusive.discard(quest)
 		auc = q.get("availableUntilCompleted")
 		auc = [auc] if isinstance(auc, int) else [x for x in (auc or ()) if isinstance(x, int)]
+		trigger = {}
+		te = q.get("triggerEnd")
+		if isinstance(te, list) and len(te) >= 2 and isinstance(te[1], dict):
+			for area, pts in sorted(_Spawns({"spawns": te[1]}).items()):
+				if pts and ctx.KnownArea(area):
+					trigger[area] = _Flat((round(px * 10), round(py * 10)) for px, py in pts)
 		record = _Clean({
 			"n": title, "lvl": q.get("questLevel", c.get("QuestLevel")), "rl": q.get("requiredLevel", c.get("MinLevel")),
 			"maxl": q.get("requiredMaxLevel") or (c.get("MaxLevel") if c.get("MaxLevel", 255) < 255 else None),
@@ -687,6 +694,7 @@ def _Quests(ctx, writer):
 			"bc": q.get("breadcrumbForQuestId") or c.get("BreadcrumbForQuestId"),
 			"pg": q.get("preQuestGroup"), "ps": q.get("preQuestSingle"), "child": q.get("childQuests"),
 			"xto": sorted(exclusive) or None, "auc": [x for x in auc if x > 0] or None, "inside": overrides.Inside(quest),
+			"te": trigger or None,
 			"skill": q.get("requiredSkill") or ([c["RequiredSkill"], c.get("RequiredSkillValue", 0)] if c.get("RequiredSkill") else None),
 			"mrep": q.get("requiredMinRep") or ([c["RequiredMinRepFaction"], c.get("RequiredMinRepValue", 0)] if c.get("RequiredMinRepFaction") else None),
 		})
@@ -1006,7 +1014,7 @@ def _ObjectiveReport(stored):
 		for spell in q.get("cast") or []:
 			found.append((None, f"cast {spell}"))
 		if (q.get("sflags") or 0) & 2:  # an event, escort or area to explore (Q.EventObjective)
-			found.append((None, "event"))
+			found.append(("event spot" if q.get("te") else None, "event"))
 		elif not kill and not items and q.get("ot") and not q.get("cast"):
 			found.append((None, "text only"))
 		for where, what in found:
