@@ -133,12 +133,59 @@ function P.DungeonEntrance(area, near)
 	return best
 end
 
--- The first instance among `hidden` spawns that has a known entrance: place, or nil
-local function EntranceFor(hidden, near)
+-- The first instance among `hidden` spawns that has a known entrance: place, or nil. Failing that, a
+-- target with no spawns at all whose own record names an instance as its zone (J'eevee, summoned in
+-- Scholomance for Imp Delivery, is in no spawn table but WorldGazetteer knows its zone).
+local function EntranceFor(hidden, near, targets)
 	for _, h in ipairs(hidden) do
 		local place = h.area and P.DungeonEntrance(h.area, near)
 		if place then return place end
 	end
+	local api = API()
+	if not (api and targets) then return nil end
+	for _, t in ipairs(targets) do
+		local r = api.Get(t.kind, t.id)
+		local place = r and type(r.zone) == "number" and r.zone > 0 and P.DungeonEntrance(r.zone, near)
+		if place then return place end
+	end
+end
+
+-- Where a quest's event objective happens, from its record's te ({ [area] = { x, y, ... } } in tenths
+-- of a percent): the point nearest `near` as a place, else the entrance of the instance it is in
+function P.EventPlace(te, near)
+	local api = API()
+	if not (api and type(te) == "table") then return nil end
+	local best, bestD, door
+	for area, flat in pairs(te) do
+		local name, uiMap = api.Zone(area)
+		local any = false
+		if uiMap and type(flat) == "table" then
+			for i = 1, #flat - 1, 2 do
+				local x, y = flat[i] / 10, flat[i + 1] / 10
+				local w = T.World(uiMap, x, y)
+				if w then
+					any = true
+					local d = Far(near, w)
+					if not bestD or d < bestD then
+						bestD = d
+						best = { uiMap = uiMap, x = x, y = y, area = area, w = w, name = name }
+					end
+				end
+			end
+		end
+		if not any then door = door or P.DungeonEntrance(area, near) end
+	end
+	if best then return best end
+	return nil, door
+end
+
+-- Why nothing was found, and the entrance to use instead: the reason names the instance when one is
+-- known only from the targets' records
+local function NotFound(hidden, near, targets)
+	local door = EntranceFor(hidden, near, targets)
+	local why = Missing(hidden)
+	if door and #hidden == 0 then why = "inside " .. door.name end
+	return nil, why, door
 end
 
 -- The spawn of any of `targets` ({ { kind, id } }) nearest `near` (a world position, or nil: the
@@ -159,7 +206,7 @@ function P.Fixed(targets, near)
 		end
 	end
 	if best then return best end
-	return nil, Missing(hidden), EntranceFor(hidden, near)
+	return NotFound(hidden, near, targets)
 end
 
 -- A rare creature (rank 2 rare elite, 4 rare) is up only now and then: its spawns count this much
@@ -188,7 +235,7 @@ function P.Camp(sources, near, insideOk)
 		end
 		for _, p in ipairs(sp.points) do all[#all + 1] = { p = p, weight = weight, src = s } end
 	end
-	if #all == 0 then return nil, Missing(hidden), EntranceFor(hidden, near) end
+	if #all == 0 then return NotFound(hidden, near, sources) end
 	-- the best instance to farm in instead, scored like a camp at its entrance
 	local door, doorScore
 	if insideOk then

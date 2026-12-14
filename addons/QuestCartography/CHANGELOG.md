@@ -1,5 +1,8 @@
 # Quest Cartography changelog (formerly QuestPlanner)
 
+- Fix: an event objective with a known spot (Scarlet Diversions' command tent, between Felstone Field and Dalson's Tears) was a "location unknown" step at the quest giver. It is now a step at that spot, from QuestieDB; 154 quests have one. Needs the World Gazetteer data from the same day.
+- Fix: a creature or object with no known spawns but a dungeon as its zone was a "location unknown" step at the quest giver. It now joins that dungeon's run. For example, Imp Delivery's "Kill J'eevee" becomes "Run Scholomance: Kill J'eevee".
+
 - Choose where items are bought: right-click a "Buy ... at the auction house" step and pick **Auction house > Least travel (any)**, **My faction's** or **Goblin (neutral)** (Booty Bay, Gadgetzan, Everlook, ...). The route is planned again with your choice. The default, Least travel, works as before.
 - Fix: buying an item could send a Horde character to Auctioneer Quickcoin at Three Corners in Redridge Mountains, which only the Alliance can use. The data lists this Forever auctioneer as friendly to both factions. Now the Horde is sent to the Quickcoin in the Barrens and the Alliance to the one in Redridge.
 - The route line can also be shown on the minimap: from your arrow to your current step, through the flight points, docks and zone crossings the world map line uses, cut off at the minimap's edge. Off by default: turn on **Route line on the minimap** in the options (Esc > Options > AddOns > Quest Cartography, under "Showing the route").
