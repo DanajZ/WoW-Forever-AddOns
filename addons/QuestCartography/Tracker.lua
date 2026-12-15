@@ -58,12 +58,47 @@ function TR.TaskText(e)
 	return text
 end
 
+-- The quest's first unfinished step past the pickup
+local function FirstOpenTask(quest)
+	local s = PL.State()
+	for _, step in ipairs(s and s.steps or {}) do
+		for _, e in ipairs(step.tasks) do
+			if e.task.quest == quest and e.task.kind ~= "pickup" and not e.task.mat and not e.done then return e.task end
+		end
+	end
+end
+
+-- Lines under a task for what its quest item takes to use: { { text, done } }. Shown at the pickup
+-- and at the quest's next step after it, until the quest is ready to turn in.
+function TR.MaterialLines(e)
+	local out = {}
+	local t = e.task
+	if e.done or t.mat or Q.InLog(t.quest) and Q.ReadyToTurnIn(t.quest) then return out end
+	local list = Q.Materials(t.quest)
+	if #list == 0 or t.kind ~= "pickup" and FirstOpenTask(t.quest) ~= t then return out end
+	for _, m in ipairs(list) do
+		out[#out + 1] = { text = ("Needs %s%s: %d/%d"):format(m.name, m.perUse and " per use" or "", m.have, m.need),
+			done = m.have >= m.need }
+	end
+	return out
+end
+
 -- "Elwynn Forest" (objectives) or "Marshal Dughan, Elwynn Forest" (people to talk to)
 function TR.StepTitle(step)
 	local zone = ZoneName(step.place.uiMap)
 	local first = step.tasks[1].task
 	if (first.kind == "objective" and not (first.buy or first.bank)) or first.startItem then return zone end
 	return (step.place.name or "?") .. ", " .. zone
+end
+
+local function AddMaterialLines(e)
+	for _, m in ipairs(TR.MaterialLines(e)) do
+		if m.done then
+			GameTooltip_AddDisabledLine(GameTooltip, "  " .. m.text)
+		else
+			GameTooltip_AddNormalLine(GameTooltip, "  " .. m.text)
+		end
+	end
 end
 
 -- more: later steps at the same spot on the map, which share this step's marker
@@ -77,6 +112,7 @@ function TR.ShowStepTooltip(owner, step, more)
 		else
 			GameTooltip_AddHighlightLine(GameTooltip, line)
 		end
+		AddMaterialLines(e)
 		-- items you chose to buy: a reminder at the turn-in
 		if e.task.kind == "turnin" and not e.done then
 			for _, item in ipairs(Q.ItemObjectives(e.task.quest)) do
@@ -100,6 +136,7 @@ function TR.ShowStepTooltip(owner, step, more)
 		GameTooltip_AddNormalLine(GameTooltip, ("Later, step %d here:"):format(later.index))
 		for _, e in ipairs(later.tasks) do
 			GameTooltip_AddHighlightLine(GameTooltip, TR.TaskText(e) .. "  " .. GRAY_FONT_COLOR:WrapTextInColorCode(Q.Label(e.task.quest)))
+			AddMaterialLines(e)
 		end
 	end
 	GameTooltip_AddBlankLineToTooltip(GameTooltip)
@@ -107,15 +144,17 @@ function TR.ShowStepTooltip(owner, step, more)
 	GameTooltip:Show()
 end
 
--- Checkboxes in a quest's menu: buy an item it asks for instead of gathering it (only items that
--- can be traded; one ticked before stays, so it can be unticked)
+-- Checkboxes in a quest's menu: buy an item it asks for instead of gathering it, or a material its
+-- quest item takes (only items that can be traded; one ticked before stays, so it can be unticked)
 function TR.AddBuyOptions(menu, qid)
-	for _, item in ipairs(Q.ItemObjectives(qid)) do
+	local function Add(item, text)
 		local itemID = item.id
-		if item.tradeable or Q.Buying(itemID) then menu:CreateCheckbox("Buy " .. item.name .. " instead (auction house)",
+		if item.tradeable or Q.Buying(itemID) then menu:CreateCheckbox(text,
 			function() return Q.Buying(itemID) end,
 			function() ns.SafeCall("buy", PL.SetBuying, itemID, not Q.Buying(itemID)) end) end
 	end
+	for _, item in ipairs(Q.ItemObjectives(qid)) do Add(item, "Buy " .. item.name .. " instead (auction house)") end
+	for _, item in ipairs(Q.MaterialItems(qid)) do Add(item, "Buy " .. item.name .. " (auction house)") end
 end
 
 -- A submenu choosing which auction houses items are bought at (PL.SetAuctionHouse)
@@ -373,6 +412,13 @@ local function FillBlock(b, step, isCurrent)
 			Line(TR.TaskText(e), dr, dg, db, true)
 		else
 			Line("- " .. TR.TaskText(e), Color("Normal", HIGHLIGHT_FONT_COLOR))
+		end
+		for _, m in ipairs(TR.MaterialLines(e)) do
+			if m.done then
+				Line(m.text, dr, dg, db, true)
+			else
+				Line("- " .. m.text, Color("Normal", HIGHLIGHT_FONT_COLOR))
+			end
 		end
 	end
 	local how = isCurrent and T.LegText(leg)

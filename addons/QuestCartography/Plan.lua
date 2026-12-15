@@ -231,7 +231,7 @@ local function SavedTask(t)
 	local p = t.place
 	return { key = t.key, quest = t.quest, kind = t.kind, label = t.label,
 		place = { uiMap = p.uiMap, x = p.x, y = p.y, area = p.area, name = p.name },
-		sources = t.sources, obj = t.obj, objs = t.objs, questOnly = t.questOnly, startItem = t.startItem, dungeon = t.dungeon, buy = t.buy, bank = t.bank }
+		sources = t.sources, obj = t.obj, objs = t.objs, questOnly = t.questOnly, startItem = t.startItem, dungeon = t.dungeon, buy = t.buy, mat = t.mat, bank = t.bank }
 end
 
 -- Whether the visits' rules ({ preds = { visit index } }) have no cycle (Kahn's algorithm)
@@ -592,7 +592,8 @@ local function InsertBuys(flat, buys, here, stats)
 		local houses = b.bank and PL.ServicePlaces("banker") or AuctionHouses()
 		local last = #flat + 1   -- the latest place it can go: right before the turn-in
 		for i, t in ipairs(flat) do
-			if t.quest == b.quest and t.kind == "turnin" then last = i break end
+			-- a material goes before whatever step uses it, not just before the turn-in
+			if t.quest == b.quest and (t.kind == "turnin" or b.mat and t.kind ~= "pickup") then last = i break end
 		end
 		-- every auction house at every place it may go; of those within BUY_SLACK of the cheapest,
 		-- the earliest (buy it now, when you stand at one, rather than on a trip that's seconds cheaper)
@@ -868,13 +869,13 @@ function PL.SetSkipped(step, skipped)
 	ns.Changed()
 end
 
--- Buy an item (at the auction house) instead of gathering it, or gather it again. Its objectives
--- leave the route (or come back) for every quest that asks for it; the route is planned again.
+-- Buy an item at the auction house, or stop buying it: an objective item isn't gathered then, and a
+-- material a quest item takes gets an auction house stop. Applies to every quest that needs the item;
+-- the route is planned again.
 function PL.SetBuying(itemID, on)
 	ns.cdb.buying[itemID] = on and true or nil
 	local name = ns.Places.Name("item", itemID)
-	ns.Print(on and ("buying %s instead of gathering it: left out of the route."):format(name)
-		or ("gathering %s again: back in the route."):format(name))
+	ns.Print((on and "buying %s at the auction house." or "no longer buying %s."):format(name))
 	PL.Build()
 end
 

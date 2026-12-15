@@ -113,6 +113,17 @@ CREATE TABLE IF NOT EXISTS recipe_reagent (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS recipe_reagent_item ON recipe_reagent (item_id);
 
+-- What an item's use spell takes besides the item itself (Skeleton Key Mold: 2 Thorium Bar), and
+-- what it creates (output 0: nothing)
+CREATE TABLE IF NOT EXISTS item_use_reagent (
+	item_id    INTEGER NOT NULL,
+	reagent_id INTEGER NOT NULL,
+	count      INTEGER NOT NULL,
+	output     INTEGER NOT NULL,
+	output_count INTEGER NOT NULL,
+	PRIMARY KEY (item_id, reagent_id)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS skill (
 	id   INTEGER PRIMARY KEY,
 	name TEXT

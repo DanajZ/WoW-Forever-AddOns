@@ -1,5 +1,4 @@
-## 1.4.1
+## 1.5.0
 
-- **Fix:** a quest target with no known spawns whose home is a dungeon was a "location unknown" step at the quest giver. It now joins that dungeon's run: Imp Delivery's "Kill J'eevee" becomes "Run Scholomance", and the Dreadsteed of Xoroth's summon becomes "Run Dire Maul".
-- **Fix:** event objectives with a known spot (Scarlet Diversions' command tent, between Felstone Field and Dalson's Tears) are now a step at that spot instead of "location unknown". 154 quests have one. Needs World Gazetteer Data 1.0.4.
-- Saved routes are planned again at login, so the fixes apply without pressing Recalculate.
+- **New:** quest items that take materials to use now say so, which the quest log never does. The route tracker, window and step tooltip show a line like "Needs Thorium Bar: 0/2" (Fire Plume Forged), counted from your bags, at the pickup and at the quest's next step. "Per use" means the number of uses isn't known. 17 quests have materials. Needs World Gazetteer Data 1.0.5.
+- **New:** buy a tradeable material: right-click the step or quest and tick **Buy <item> (auction house)** for an auction house stop before the step that uses it.

@@ -162,6 +162,9 @@ local function Fill()
 			for _, e in ipairs(step.tasks) do
 				local text = ns.Tracker.TaskText(e)
 				lines[#lines + 1] = e.done and GRAY_FONT_COLOR:WrapTextInColorCode(text) or text
+				for _, m in ipairs(ns.Tracker.MaterialLines(e)) do
+					lines[#lines + 1] = m.done and GRAY_FONT_COLOR:WrapTextInColorCode(m.text) or m.text
+				end
 			end
 			local how = T.LegText(PL.StepLeg(step.index))
 			if how and not step.done then lines[#lines + 1] = GRAY_FONT_COLOR:WrapTextInColorCode(how) end
