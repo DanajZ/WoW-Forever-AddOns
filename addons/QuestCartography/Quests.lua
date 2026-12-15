@@ -99,6 +99,62 @@ function Q.ItemObjectives(id)
 	return out
 end
 
+-- What the item a quest hands you takes to use (Skeleton Key Mold: 2 Thorium Bar), which the quest
+-- log never lists (WorldGazetteer's mats, a count per use). mfor names the objective the use leads
+-- to: once you have that, nothing more is needed, and when each use makes a known number of it
+-- the count covers the uses still missing. Otherwise it's "per use".
+-- { { name, have, need, perUse, items = { { id, need } } } }, from your bags. Items of one name
+-- count together (the eight chapters of Draconic for Dummies).
+function Q.Materials(id)
+	local r = Q.Get(id)
+	local out, byName = {}, {}
+	if not (r and r.mats) then return out end
+	local uses, perUse = 1, true
+	if r.mfor then
+		local objective, made = r.mfor[1], r.mfor[2] or 0
+		for _, row in ipairs(Pairs(r.item)) do
+			if row[1] == objective then
+				local missing = (row[2] or 1) - BagCount(objective)
+				if missing <= 0 then return out end
+				if made > 0 then uses, perUse = math.ceil(missing / made), false end
+			end
+		end
+	end
+	for _, row in ipairs(Pairs(r.mats)) do
+		local itemID, need = row[1], (row[2] or 1) * uses
+		local name = P.Name("item", itemID)
+		local m = byName[name]
+		if not m then
+			m = { name = name, have = 0, need = 0, perUse = perUse, items = {} }
+			byName[name] = m
+			out[#out + 1] = m
+		end
+		m.need = m.need + need
+		m.have = m.have + math.min(BagCount(itemID), need)
+		m.items[#m.items + 1] = { id = itemID, need = need }
+	end
+	return out
+end
+
+-- How many of one material are needed now (nil: none any more)
+local function MaterialNeed(quest, itemID)
+	for _, m in ipairs(Q.Materials(quest)) do
+		for _, item in ipairs(m.items) do
+			if item.id == itemID then return item.need end
+		end
+	end
+end
+
+-- A quest's materials that can be bought: { { id, name, tradeable } }
+function Q.MaterialItems(id)
+	local r = Q.Get(id)
+	local out = {}
+	for _, row in ipairs(Pairs(r and r.mats)) do
+		out[#out + 1] = { id = row[1], name = P.Name("item", row[1]), tradeable = Q.Tradeable(row[1]) }
+	end
+	return out
+end
+
 -- The label of a quest's event objective (a scripted event, an escort or an area to explore:
 -- SpecialFlags 2), or nil when it has none. The quest log shows it as its own line, the EndText
 -- ("Milked"); without one, the first sentence of the objectives text stands in.
@@ -650,6 +706,16 @@ function Q.Tasks(id, here)
 			end
 		end
 	end
+	-- materials you chose to buy: an auction house stop before the quest's next step (Plan.lua)
+	for _, m in ipairs(Q.Materials(id)) do
+		for _, item in ipairs(m.items) do
+			if Q.Buying(item.id) and Q.Tradeable(item.id) and BagCount(item.id) < item.need then
+				tasks[#tasks + 1] = { kind = "objective", buy = true, mat = true,
+					label = "Buy " .. m.name .. (item.need > 1 and (" x" .. item.need) or "") .. " at the auction house",
+					obj = { type = "item", id = item.id, count = item.need, name = m.name } }
+			end
+		end
+	end
 	for _, spell in ipairs(AsList(r.cast)) do
 		Unplaced("Cast " .. P.Name("spell", spell), nil, "no location", "where the quest text says")
 	end
@@ -684,6 +750,8 @@ function Q.Tasks(id, here)
 		t.quest = id
 		if t.bank then
 			t.key = id .. ":bank" .. t.obj.id
+		elseif t.mat then
+			t.key = id .. ":mat" .. t.obj.id
 		elseif t.kind == "objective" then
 			n = n + 1
 			t.key = id .. ":o" .. n
@@ -752,6 +820,11 @@ end
 
 -- have, need for an objective task (nil when unknown; a dungeon task: how many of its objectives are done)
 function Q.Progress(task)
+	-- a material to buy isn't a quest log objective: count it in your bags
+	if task.mat then
+		local have, need = BagCount(task.obj.id), MaterialNeed(task.quest, task.obj.id) or task.obj.count
+		return have, need, have >= need
+	end
 	if task.objs then
 		local done = 0
 		for _, obj in ipairs(task.objs) do
@@ -777,6 +850,10 @@ function Q.TaskDone(task)
 	local id = task.quest
 	if Q.IsCompleted(id) and not Q.InLog(id) and not Q.IsRepeatable(id) then return true end
 	if task.kind == "turnin" then return false end
+	if task.mat then
+		local need = MaterialNeed(id, task.obj.id)
+		return (Q.InLog(id) and Q.ReadyToTurnIn(id)) or not need or BagCount(task.obj.id) >= need
+	end
 	-- a bank stop: done once there's nothing more to take out, or you have them all
 	if task.bank then return BagCount(task.obj.id) >= task.obj.count or Q.BankCount(task.obj.id) == 0 end
 	if Q.InLog(id) then

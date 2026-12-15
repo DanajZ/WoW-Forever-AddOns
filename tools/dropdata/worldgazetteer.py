@@ -192,6 +192,11 @@ class Context:
 		for spell, (_, output, count, _, _) in sorted(self.recipes.items()):
 			self.recipeOut[output].append((spell, count))
 		self.skills = dict(conn.execute("SELECT id, name FROM skill"))
+		self.useReagents = defaultdict(list)  # item -> [(reagent, count, created item, created count)] of its use
+		for item, reagent, count, output, made in conn.execute(
+			"SELECT item_id, reagent_id, count, output, output_count FROM item_use_reagent ORDER BY item_id, reagent_id"
+		):
+			self.useReagents[item].append((reagent, count, output, made))
 
 		self.everloot = defaultdict(list)
 		for kind, source, item, loots, drops, players, name in conn.execute(
@@ -610,6 +615,7 @@ def _Objects(ctx, writer, classicSpawns):
 #   obj objectives text, ot {objective lines}, ofr completion text, rq progress text,
 #   sn/so/si starters (npcs, objects, items), en/eo enders (npcs, objects),
 #   kill {npc, count...} (negative id: object), item {item, count...}, srcitem {item, count...} given items,
+#   mats {item, count per use...}, mfor {objective item, per use (0: varies)} see _Materials,
 #   cast {spell...}, rrep {faction, value} reputation objective,
 #   rew {item, count...}, ch {item, count...} choice, money, mml money at max level, rep {faction, value...},
 #   spell taught/cast, prev, next, nic next in chain, excl exclusive group, bc breadcrumb for, pg/ps prerequisites,
@@ -656,6 +662,7 @@ def _Quests(ctx, writer):
 			for row in obj.get("3") or ():
 				if row and row[0]:
 					items += [row[0], 1]
+		mats, mfor = _Materials(ctx, c.get("SrcItemId") or q.get("sourceItemId"), items)
 		rew = _Flat((c[f"RewItemId{i}"], c.get(f"RewItemCount{i}", 1)) for i in range(1, 5) if c.get(f"RewItemId{i}"))
 		choice = _Flat((c[f"RewChoiceItemId{i}"], c.get(f"RewChoiceItemCount{i}", 1)) for i in range(1, 7) if c.get(f"RewChoiceItemId{i}"))
 		rep = _Flat((c[f"RewRepFaction{i}"], c.get(f"RewRepValue{i}", 0)) for i in range(1, 6) if c.get(f"RewRepFaction{i}"))
@@ -687,7 +694,7 @@ def _Quests(ctx, writer):
 			"si": sorted(i for k, i in starts if k == "i"),
 			"en": sorted(i for k, i in ends if k == "c"), "eo": sorted(i for k, i in ends if k == "o"),
 			"kill": kill, "item": items, "srcitem": srcItems or ([c["SrcItemId"], c.get("SrcItemCount", 1)] if c.get("SrcItemId") else None),
-			"cast": casts, "rrep": [c["RepObjectiveFaction"], c.get("RepObjectiveValue", 0)] if c.get("RepObjectiveFaction") else None,
+			"mats": mats, "mfor": mfor, "cast": casts, "rrep": [c["RepObjectiveFaction"], c.get("RepObjectiveValue", 0)] if c.get("RepObjectiveFaction") else None,
 			"rew": rew, "ch": choice, "money": c.get("RewOrReqMoney"), "mml": c.get("RewMoneyMaxLevel"), "rep": rep,
 			"spell": c.get("RewSpellCast") or c.get("RewSpell"), "prev": c.get("PrevQuestId"), "next": c.get("NextQuestId"),
 			"nic": q.get("nextQuestInChain") or c.get("NextQuestInChain"), "excl": c.get("ExclusiveGroup"),
@@ -711,6 +718,28 @@ def _Quests(ctx, writer):
 	spec = [("level", 7), ("requiredLevel", 7), ("zone", 17), ("side", 2), ("type", 8), ("qflags", 8)]
 	writer.Record("Index-Quest", _Index(entries, spec, {"flagBits": QF, "sortBase": 32768}))
 	return len(entries)
+
+
+# What the item a quest hands you takes to use, which no source lists as an objective:
+# mats {reagent, count per use...} and mfor {objective item the use leads to, how many per use (0: varies)}
+def _Materials(ctx, given, items):
+	wanted = set(items[::2])
+	mats, mfor = [], None
+	for reagent, count, output, made in ctx.useReagents.get(given, ()):
+		if reagent in wanted:
+			continue
+		if output and wanted:
+			if output in wanted:
+				mfor = [output, made]
+			else:
+				# a container the objective comes out of (Morrowgrain); anything else is a use this
+				# quest doesn't ask for (combining the pieces of Lord Valthalak's Amulet)
+				inside = [i for i, _, _ in ctx.dropsBySource.get(("item", output), ()) if i in wanted]
+				if not inside:
+					continue
+				mfor = [inside[0], 0]
+		mats += [reagent, count]
+	return mats, mfor
 
 
 # ---------------------------------------------------------------------------

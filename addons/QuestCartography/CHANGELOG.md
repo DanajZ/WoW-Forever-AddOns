@@ -1,5 +1,6 @@
 # Quest Cartography changelog (formerly QuestPlanner)
 
+- A quest item that takes materials to use now says so, which the quest log never does: the route tracker, window and step tooltip show a line like "Needs Thorium Bar: 0/2" (counted from your bags) at the pickup and at the quest's next step ("per use" when the number of uses isn't known). If the material can be traded, right-click the step and tick **Buy <item> (auction house)** to get an auction house stop before the step that uses it. Needs the World Gazetteer data from the same day.
 - Fix: an event objective with a known spot (Scarlet Diversions' command tent, between Felstone Field and Dalson's Tears) was a "location unknown" step at the quest giver. It is now a step at that spot, from QuestieDB; 154 quests have one. Needs the World Gazetteer data from the same day.
 - Fix: a creature or object with no known spawns but a dungeon as its zone was a "location unknown" step at the quest giver. It now joins that dungeon's run. For example, Imp Delivery's "Kill J'eevee" becomes "Run Scholomance: Kill J'eevee".
 

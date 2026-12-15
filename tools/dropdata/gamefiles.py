@@ -70,6 +70,16 @@ def Import(conn, folder, build):
 			for item in effectItems.get(_Int(r["ID"]), ()):
 				usedBy.setdefault(_Int(r["SpellID"]), []).append(item)
 
+	useReagents = {}  # (item, reagent) -> (count, created item, created count) of its on-use spell
+	for r in t["ItemEffect"]:
+		if _Int(r["TriggerType"]) != TRIGGER_ON_USE:
+			continue
+		for item in effectItems.get(_Int(r["ID"]), ()):
+			for reagent, n in reagents.get(_Int(r["SpellID"]), ()):
+				if reagent != item:
+					output = creates.get(_Int(r["SpellID"]), (0, 0, 0))
+					useReagents[(item, reagent)] = (n, output[0], output[1])
+
 	recipes, recipeReagents = [], []
 	for spell, (output, count, _) in creates.items():
 		inputs = reagents.get(spell, [])
@@ -92,6 +102,9 @@ def Import(conn, folder, build):
 		conn.execute("DELETE FROM recipe")
 		conn.execute("DELETE FROM recipe_reagent")
 		conn.execute("DELETE FROM skill")
+		conn.execute("DELETE FROM item_use_reagent")
+		conn.executemany("INSERT INTO item_use_reagent VALUES (?,?,?,?,?)",
+			[key + value for key, value in sorted(useReagents.items())])
 		conn.executemany("INSERT INTO recipe VALUES (?,?,?,?,?)", recipes)
 		conn.executemany("INSERT OR REPLACE INTO recipe_reagent VALUES (?,?,?)", recipeReagents)
 		conn.executemany("INSERT OR REPLACE INTO skill VALUES (?,?)", skills)
@@ -112,6 +125,7 @@ def Update(conn, cacheDir, force=False):
 			raise RuntimeError(f"wago.tools lists no '{PRODUCT}' builds")
 		build = max(forever, key=lambda b: b["created_at"])["version"]
 		haveData = (conn.execute("SELECT 1 FROM recipe LIMIT 1").fetchone() is not None
+			and conn.execute("SELECT 1 FROM item_use_reagent LIMIT 1").fetchone() is not None
 			and conn.execute("SELECT 1 FROM wow_table LIMIT 1").fetchone() is not None)
 		folder = os.path.join(cacheDir, "gamefiles", build)
 		missing = [t for t in TABLES if not os.path.exists(os.path.join(folder, t + ".csv"))]
