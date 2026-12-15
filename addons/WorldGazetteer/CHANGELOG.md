@@ -1,5 +1,6 @@
 # World Gazetteer changelog (formerly ForeverDB)
 
+- Data: Forever drop rates from Everloot refreshed (2026-12-14). Quests, NPCs and items come with World Gazetteer Data 1.0.4.
 - Fix: the **Class** category under Quests was always empty, because it looked for quest type 21, which isn't a class marker. Class quests (804, those limited to some classes or filed under a class) now carry their own flag: the Class category lists them, and the search filter is `is:class`.
 
 - New option **Mark completed quests** (off by default; turn it on in `/gaz options`): quests this character has turned in get a green check on their icon in the results list, in quest rows on every page and on the quest page, plus a "Completed" line on the quest page and in its tooltip.
