@@ -65,6 +65,16 @@ After a rebuild, deploy the addon and `/reload` in game, or pass `--deploy` to h
 `scripts\Deploy-Addon.ps1` for each addon whose data file actually changed (ResourceSurvey, WorldGazetteer, WorldGazetteer_Data,
 GiltEdge). A failed deploy is printed and `watch` keeps running. A new `WorldGazetteer_Data.toc` needs a client restart, not just `/reload`.
 
+## Automatic daily refresh (GitHub Actions)
+
+`.github/workflows/data-refresh.yml` runs `update` every day at 05:17 UTC (and on demand: Actions > Data refresh > Run workflow).
+It restores `drops.sqlite` and the download cache from the Actions cache, downloads QuestieDB's Forever build from its GitHub release
+(`QUESTIEDB_DIR` points `questie.py` at it instead of `$WOW_ADDONS`), runs the update, and opens a pull request with any changed data file and rebase-merges it (main's ruleset only takes pull requests; the repo setting "Allow GitHub Actions to create and approve pull requests" must be on).
+Then `scripts/data_release.py` takes each changed addon's next patch version, writes its release notes and changelog line, and the
+workflow tags it and calls `curseforge.yml` to upload it (a tag pushed by the workflow's own token starts no workflow, so it is called
+directly). No change, no commit and no upload. By hand, "release" off commits only, and "force" rebuilds everything.
+Optional secret `EVERLOOT_API_KEY` lifts Everloot's request limit.
+
 ## Files
 
 - `dropdata.py`: command line

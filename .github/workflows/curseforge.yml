@@ -17,6 +17,12 @@ on:
   push:
     tags: ['*/v*']
   workflow_dispatch:  # by hand: only lists the game versions, never uploads
+  workflow_call:      # data-refresh.yml: tags made by CI don't trigger a tag push event, so it calls this
+    inputs:
+      tag:
+        description: 'Tag to release, <Name>/v<x.y.z>'
+        required: true
+        type: string
 
 env:
   # The CurseForge game version every upload is marked with (the client's version).
@@ -25,7 +31,7 @@ env:
 
 jobs:
   list-versions:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.tag == ''
     runs-on: windows-latest
     steps:
       - name: List game versions
@@ -42,18 +48,19 @@ jobs:
           } | Sort-Object type, name | Format-Table -AutoSize | Out-String -Width 200
 
   upload:
-    if: github.event_name == 'push'
+    if: inputs.tag != '' || github.event_name == 'push'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0  # Package-Addon.ps1 reads the version from the tag
 
       - name: Build and upload
         shell: pwsh
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           $ErrorActionPreference = 'Stop'
           if (-not $env:CF_API_KEY) { throw 'The CF_API_KEY repository secret is not set.' }

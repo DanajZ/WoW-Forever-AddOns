@@ -1,0 +1,160 @@
+name: Data refresh
+
+# Every day: pull the latest CMaNGOS, Forever game file, QuestieDB and Everloot data with
+# tools/dropdata, open a pull request with what changed and merge it into main (main only takes
+# pull requests), and release every addon whose data file changed (next patch version, release
+# notes and changelog written by scripts/data_release.py, upload done by curseforge.yml).
+# Nothing changed: no pull request and no release.
+#
+# Needs the repo setting Settings > Actions > General > "Allow GitHub Actions to create and
+# approve pull requests". Run it by hand (Actions > Data refresh > Run workflow): "release" off
+# merges the data but uploads nothing; "force" ignores change detection and rebuilds everything.
+#
+# The SQLite database and download cache are kept between runs with the Actions cache. A cold
+# cache is fine: the next run just downloads everything again (Everloot's change history in the
+# database starts over, which nothing in the addons reads).
+#
+# Repository secrets: EVERLOOT_API_KEY (optional, lifts Everloot's request limit), CF_API_KEY
+# (used by curseforge.yml).
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Upload changed addons to CurseForge'
+        type: boolean
+        default: true
+      force:
+        description: 'Ignore change detection and rebuild everything'
+        type: boolean
+        default: false
+
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    outputs:
+      tags: ${{ steps.release.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # data_release.py reads the existing version tags
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Restore database and download cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            tools/dropdata/drops.sqlite
+            tools/dropdata/cache
+          key: dropdata-${{ github.run_id }}
+          restore-keys: dropdata-
+
+      - name: Download QuestieDB (Forever build)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/questiedb"
+          gh release download --repo Questie/QuestieDB --pattern '*-Forever.zip' --dir "$RUNNER_TEMP/questiedb"
+          unzip -q "$RUNNER_TEMP"/questiedb/*-Forever.zip -d "$RUNNER_TEMP/questiedb"
+          test -f "$RUNNER_TEMP/questiedb/QuestieDB/QuestieDB_Forever.toc"
+
+      - name: Pull and rebuild
+        env:
+          QUESTIEDB_DIR: ${{ runner.temp }}/questiedb/QuestieDB
+          EVERLOOT_API_KEY: ${{ secrets.EVERLOOT_API_KEY }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          args=""
+          if [ "$FORCE" = "true" ]; then args="--force"; fi
+          python tools/dropdata/dropdata.py update $args
+
+      - name: Save database and download cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            tools/dropdata/drops.sqlite
+            tools/dropdata/cache
+          key: dropdata-${{ github.run_id }}
+
+      - name: Open and merge a pull request, tag releases
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DO_RELEASE: ${{ github.event_name == 'schedule' || inputs.release }}
+        run: |
+          set -euo pipefail
+          echo 'tags=[]' >> "$GITHUB_OUTPUT"
+          git status --short
+          changed=$(git status --porcelain --untracked-files=all addons | cut -c4-)
+          if [ -z "$changed" ]; then echo "No data changed."; exit 0; fi
+
+          # Which addon owns each changed file.
+          names=$(echo "$changed" | sed -E 's#^addons/([^/]+)/.*#\1#' | sort -u)
+          echo "Addons with new data: $names"
+          date=$(date -u +%Y-%m-%d)
+          branch="data-refresh/$date-$GITHUB_RUN_ID"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add addons
+          git commit -m "Refresh drop and rate data from Everloot ($date)"
+
+          tags=""
+          subject=""
+          if [ "$DO_RELEASE" = "true" ]; then
+            tags=$(python scripts/data_release.py "$date" $names)
+            echo "Releasing: $tags"
+            subject="Release data refresh ($date): $(echo $names | tr ' ' ',')"
+            git add addons curseforge
+            git commit -m "$subject"
+          fi
+
+          # main only takes pull requests (ruleset "Default": rebase merges, no approvals needed).
+          git push origin "$branch"
+          gh pr create --base "$GITHUB_REF_NAME" --head "$branch" \
+            --title "Data refresh ($date): $(echo $names | tr ' ' ',')" \
+            --body "Automatic data refresh from the daily workflow (run $GITHUB_RUN_ID)."
+          gh pr merge "$branch" --rebase --delete-branch
+
+          if [ -z "$tags" ]; then exit 0; fi
+
+          # A rebase merge rewrites the commits, so tag the merged copy of the release commit.
+          git fetch origin "$GITHUB_REF_NAME"
+          sha=$(git log "origin/$GITHUB_REF_NAME" --fixed-strings --grep="$subject" --format=%H -1)
+          if [ -z "$sha" ]; then echo "Merged release commit not found on $GITHUB_REF_NAME"; exit 1; fi
+
+          # One tag per push (a push of several tags at once can start no workflow).
+          for tag in $tags; do
+            git tag "$tag" "$sha"
+            git push origin "refs/tags/$tag"
+          done
+          json=$(echo "$tags" | python -c 'import json,sys; print(json.dumps(sys.stdin.read().split()))')
+          echo "tags=$json" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: refresh
+    if: needs.refresh.outputs.tags != '[]'
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        tag: ${{ fromJSON(needs.refresh.outputs.tags) }}
+    # Tags pushed with the workflow's own token start no tag workflow, so call the upload directly.
+    uses: ./.github/workflows/curseforge.yml
+    with:
+      tag: ${{ matrix.tag }}
+    secrets: inherit
