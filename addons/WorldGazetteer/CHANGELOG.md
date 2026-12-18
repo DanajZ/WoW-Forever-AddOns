@@ -1,5 +1,6 @@
 # World Gazetteer changelog (formerly ForeverDB)
 
+- Fix (data): removed the quest Blackhand's Command, which doesn't seem to exist on Forever, so it is no longer listed or routed.
 - Data: quests list the materials the item they hand you takes to use (Fire Plume Forged: 2 Thorium Bar), for Quest Cartography. Needs World Gazetteer Data from the same day.
 - Data: Forever drop rates from Everloot refreshed (2026-12-14). Quests, NPCs and items come with World Gazetteer Data 1.0.4.
 - Fix: the **Class** category under Quests was always empty, because it looked for quest type 21, which isn't a class marker. Class quests (804, those limited to some classes or filed under a class) now carry their own flag: the Class category lists them, and the search filter is `is:class`.

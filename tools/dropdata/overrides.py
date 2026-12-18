@@ -9,6 +9,7 @@ QUESTS[questID] = {
 	"inside": areaID,        it starts and ends inside this instance (its zone id, e.g. 1584 Blackrock
 	                         Depths), even when the NPC also has spawns outside. QuestCartography then makes the
 	                         pickup and turn-in part of that dungeon's run.
+	"gone":   True,          Forever doesn't have this quest, though the sources do: leave it out.
 	"why":    text,          where the fix comes from (in-game check, a site, an addon), required.
 }
 
@@ -16,6 +17,11 @@ Find quests worth an entry with `python tools/dropdata/dropdata.py missing`.
 """
 
 QUESTS = {
+	7761: {  # Blackhand's Command (60), the Classic Blackwing Lair attunement
+		"gone": True,
+		"why": "In-game check, 2026-12-15: the quest doesn't seem to exist on Forever. Classic data has it start from "
+			"item 18987, dropped by the Scarshield Quartermaster (9046).",
+	},
 	82062: {  # Ever After (56)
 		"inside": 1584,            # Blackrock Depths
 		"why": "Rugged Traveler (222530) on a hidden ledge above the lava east of the Ring of Law starts and ends it "
@@ -42,7 +48,14 @@ def Apply(ctx):
 			applied.append(f"{quest} {field}")
 		if o.get("inside"):
 			applied.append(f"{quest} inside")
+		if o.get("gone"):
+			applied.append(f"{quest} gone")
 	return applied, superseded
+
+
+def Gone(quest):
+	"""Whether an override says Forever doesn't have this quest."""
+	return bool(QUESTS.get(quest, {}).get("gone"))
 
 
 def Inside(quest):

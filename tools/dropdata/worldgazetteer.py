@@ -76,6 +76,10 @@ HEADER = [
 ]
 
 
+def _StartQuest(quest):
+	return None if quest and overrides.Gone(quest) else quest
+
+
 def _Chance(chance, quest):
 	value = max(1, round(chance * 10000))
 	return -value if quest else value
@@ -459,7 +463,7 @@ def _Items(ctx, writer):
 			"pvp": sp.get("RequiredPVPRank"), "stats": stats, "slots": sp.get("ContainerSlots"),
 			"set": ([setID, setRow.get("Name_lang", "")] + [setRow[f"ItemID_{i}"] for i in range(17) if setRow.get(f"ItemID_{i}")])
 				if setRow else None,
-			"sq": sp.get("StartQuestID") or q.get("startQuest"), "teach": q.get("teachesSpell"),
+			"sq": _StartQuest(sp.get("StartQuestID") or q.get("startQuest")), "teach": q.get("teachesSpell"),
 			"src": drops, "qsrc": qsrc, "ven": _Flat(vendors), "rew": sorted(rewards.get(item, ())), "need": sorted(needs.get(item, ())),
 			"qgive": sorted(given.get(item, ())), "cr": _Flat(ctx.recipeOut.get(item, ())), "use": _Flat(sorted(ctx.recipeUse.get(item, ()))),
 			"cont": _Flat((i, _Chance(ch, qu)) for i, ch, qu in ctx.dropsBySource.get(("item", item), ())),
@@ -634,7 +638,7 @@ def _Quests(ctx, writer):
 	for quest in ids:
 		c, q = ctx.cQuests.get(quest, {}), ctx.qQuest.get(quest, {})
 		title = q.get("name") or c.get("Title") or ""
-		if not title:
+		if not title or overrides.Gone(quest):
 			continue
 		rel = ctx.questRel.get(quest, {})
 		starts, ends = rel.get("start", set()), rel.get("end", set())
