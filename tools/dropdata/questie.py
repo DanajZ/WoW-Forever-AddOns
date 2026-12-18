@@ -27,6 +27,10 @@ TOC_NAMES = ("QuestieDB_Forever.toc", "QuestieDB_Camelot.toc", "QuestieDB.toc")
 
 
 def _Folder():
+	# QUESTIEDB_DIR points straight at an unpacked QuestieDB Forever build (CI downloads one).
+	override = os.environ.get("QUESTIEDB_DIR")
+	if override:
+		return override
 	root = os.environ.get("WOW_ADDONS")
 	return os.path.join(root, "QuestieDB") if root else None
 
