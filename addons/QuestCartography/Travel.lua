@@ -131,6 +131,8 @@ end
 local hubs, cost, nextHop, mode   -- built on first use, dropped by T.Reset()
 local speed
 local nearCache = setmetatable({}, { __mode = "k" })
+local roadNodes, roadLinks            -- roads: [zone] = hub indices, ["i:j"] = joined; built with the hubs
+local roadNear = setmetatable({}, { __mode = "k" })   -- [position] = { [zone] = nearest road hub }
 local taxiCounts = { known = 0, total = 0, maps = 0 }
 local crossCount = 0
 
@@ -319,27 +321,120 @@ local function AddDocks(list)
 end
 
 -- Zone crossings: each is in the zone it's drawn in and the zone it leads to
+-- A crossing with a 5th and 6th value (the spot in the zone it leads to) is two hubs, one in each
+-- zone, joined by a short hop ("gate"): the zone maps don't always line up at a tunnel or pass, so
+-- one world position can't stand for both ends. Returns those hops as transport-like links.
+local GATE_TIME = 10   -- seconds through a tunnel or pass
 local function AddCrossings(list)
 	crossCount = 0
+	local links = {}
 	for _, c in ipairs(ns.CROSSINGS or {}) do
 		local base = T.World(c[1], c[2], c[3])
 		local to = ZoneOf(c[4])
 		if base and base.z and to then
 			local info = C_Map.GetMapInfo(c[4])
-			list[#list + 1] = { kind = "cross", name = info and info.name or "next zone",
-				w = { c = base.c, x = base.x, y = base.y, z = base.z, z2 = to } }
+			local name = info and info.name or "next zone"
+			local far = c[5] and c[6] and T.World(c[4], c[5], c[6])
+			if far then
+				local from = C_Map.GetMapInfo(c[1])
+				list[#list + 1] = { kind = "gate", name = name,
+					w = { c = base.c, x = base.x, y = base.y, z = base.z } }
+				list[#list + 1] = { kind = "gate", name = from and from.name or "previous zone",
+					w = { c = far.c, x = far.x, y = far.y, z = to } }
+				links[#links + 1] = { i = #list - 1, j = #list, kind = "gate", time = GATE_TIME }
+			else
+				list[#list + 1] = { kind = "cross", name = name,
+					w = { c = base.c, x = base.x, y = base.y, z = base.z, z2 = to } }
+			end
 			crossCount = crossCount + 1
 		end
 	end
+	return links
+end
+
+-- Roads (Data\Roads.lua): each point of a road is a hub of kind "road" in its zone, linked to the
+-- next point along the road
+local function AddRoads(list)
+	roadNodes, roadLinks = {}, {}
+	local at = {}   -- one hub per distinct point, so roads can join
+	for map, roads in pairs(ns.ROADS or {}) do
+		local zone = ZoneOf(map)
+		for _, road in ipairs(zone and roads or {}) do
+			local prev
+			for _, p in ipairs(road) do
+				local key = map .. ":" .. p[1] .. ":" .. p[2]
+				local idx = at[key]
+				local base = not idx and T.World(map, p[1], p[2])
+				if base then
+					list[#list + 1] = { kind = "road", name = "road", idx = #list + 1,
+						w = { c = base.c, x = base.x, y = base.y, z = zone } }
+					idx = #list
+					at[key] = idx
+					roadNodes[zone] = roadNodes[zone] or {}
+					tinsert(roadNodes[zone], idx)
+				end
+				if idx and prev and prev ~= idx then
+					roadLinks[math.min(prev, idx) .. ":" .. math.max(prev, idx)] = true
+				end
+				prev = idx
+			end
+		end
+	end
+end
+
+-- The road point nearest to a position, for a zone that has roads
+local function NearestRoad(w, zone)
+	local per = roadNear[w]
+	if not per then
+		per = {}
+		roadNear[w] = per
+	end
+	local best = per[zone]
+	if best == nil then
+		best = false
+		local d = math.huge
+		for _, i in ipairs(roadNodes[zone] or {}) do
+			local r = hubs[i].w
+			local dd = (r.x - w.x) ^ 2 + (r.y - w.y) ^ 2
+			if dd < d then d, best = dd, i end
+		end
+		per[zone] = best
+	end
+	return best or nil
+end
+
+-- Whether you can walk straight from a to b (CanWalk), except in a zone with roads: there you
+-- walk from a place or crossing to its nearest road point, along the road, and off it at the other end
+local function ZoneAllows(zone, a, b, ha, hb)
+	if not (roadNodes and roadNodes[zone]) then return true end
+	local ra, rb = ha and ha.kind == "road", hb and hb.kind == "road"
+	if ra and rb then
+		return roadLinks[math.min(ha.idx, hb.idx) .. ":" .. math.max(ha.idx, hb.idx)] == true
+	elseif ra then
+		return NearestRoad(b, zone) == ha.idx
+	elseif rb then
+		return NearestRoad(a, zone) == hb.idx
+	end
+	return false
+end
+
+local function Walkable(a, b, ha, hb)
+	if a.c ~= b.c then return false end
+	if not (a.z and b.z) then return true end
+	if a.z and (a.z == b.z or a.z == b.z2) and ZoneAllows(a.z, a, b, ha, hb) then return true end
+	if a.z2 and (a.z2 == b.z or a.z2 == b.z2) and ZoneAllows(a.z2, a, b, ha, hb) then return true end
+	return false
 end
 
 local function Build()
 	speed = T.GroundSpeed()
 	hubs = {}
+	wipe(roadNear)
 	local links = {}
 	if ns.db.useFlights then AddTaxiHubs(hubs) end
 	if ns.db.useTransports then links = AddDocks(hubs) end
-	AddCrossings(hubs)
+	for _, l in ipairs(AddCrossings(hubs)) do links[#links + 1] = l end
+	AddRoads(hubs)
 	local n = #hubs
 	cost, nextHop, mode = {}, {}, {}
 	local INF = T.UNREACHABLE
@@ -353,7 +448,7 @@ local function Build()
 			else
 				local hj = hubs[j]
 				local a, b = hi.w, hj.w
-				if CanWalk(a, b) then c, m = Walk(a, b, speed), "walk" end
+				if Walkable(a, b, hi, hj) then c, m = Walk(a, b, speed), "walk" end
 				if hi.kind == "taxi" and hj.kind == "taxi" and a.c == b.c then
 					local fly = FLIGHT_OVERHEAD + math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) / FLIGHT_SPEED
 					if fly < c then c, m = fly, "fly" end
@@ -397,6 +492,7 @@ end
 function T.Reset()
 	hubs = nil
 	wipe(nearCache)
+	wipe(roadNear)
 end
 
 local function Ready()
@@ -409,7 +505,7 @@ local function Near(w)
 	if list then return list end
 	list = {}
 	for i, h in ipairs(hubs) do
-		if CanWalk(w, h.w) then
+		if Walkable(w, h.w, nil, h) then
 			list[#list + 1] = { i = i, cost = Walk(w, h.w, speed) }
 		end
 	end
@@ -473,6 +569,12 @@ function T.Leg(a, b)
 				if info and info.name then via[#via + 1] = info.name end
 			end
 			zone = nextZone
+		elseif h.kind == "gate" then
+			if w.z and w.z ~= zone and w.z ~= b.z then
+				local info = C_Map.GetMapInfo(w.z)
+				if info and info.name then via[#via + 1] = info.name end
+			end
+			zone = w.z or zone
 		else
 			zone = w.z or zone
 		end
@@ -515,7 +617,7 @@ function T.LegText(leg)
 	if leg.unreachable then return "no known way there" end
 	local out = {}
 	for _, p in ipairs(leg.parts) do
-		if p.mode ~= "walk" then
+		if p.mode ~= "walk" and p.mode ~= "gate" then
 			out[#out + 1] = ("%s: %s to %s"):format(VERB[p.mode] or p.mode, p.fromName or "?", p.toName or "?")
 		end
 	end
@@ -534,7 +636,7 @@ function T.LegText(leg)
 	-- walking only: say how to get flight paths when there's no flight data for this continent
 	local onlyWalk = true
 	for _, p in ipairs(leg.parts) do
-		if p.mode ~= "walk" then onlyWalk = false end
+		if p.mode ~= "walk" and p.mode ~= "gate" then onlyWalk = false end
 	end
 	local first = leg.parts[1]
 	local hint = onlyWalk and first and first.from and T.FlightHint(first.from.c)

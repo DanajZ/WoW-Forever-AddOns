@@ -307,7 +307,7 @@ function MO.Draw()
 			local leg = (i == s.current) and PL.StepLeg(i)
 			-- each part through its bends (the zone crossings a walk goes through)
 			for _, part in ipairs(leg and leg.parts or {}) do
-				local pts = part.points or { part.from, part.to }
+				local pts = part.mode ~= "gate" and (part.points or { part.from, part.to }) or {}   -- a gate (tunnel, pass) has no line
 				for k = 1, #pts - 1 do
 					local ax, ay = ProjectWorld(mapID, pts[k])
 					local bx, by = ProjectWorld(mapID, pts[k + 1])
@@ -528,7 +528,7 @@ local function RebuildMinimap()
 		if ns.db.minimapStep and cur.w then mmStep = { step = cur, w = cur.w } end
 		if ns.db.minimapRoute and s.leg then
 			for _, part in ipairs(s.leg.parts) do
-				local pts = part.points or { part.from, part.to }
+				local pts = part.mode ~= "gate" and (part.points or { part.from, part.to }) or {}   -- a gate (tunnel, pass) has no line
 				for k = 1, #pts - 1 do
 					if pts[k] and pts[k + 1] then mmPath[#mmPath + 1] = { pts[k], pts[k + 1] } end
 				end

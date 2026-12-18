@@ -1,6 +1,8 @@
 local _, ns = ...
 
 -- Where you can walk from one zone into the next: { uiMapID, x, y (percent), uiMapID it leads to }.
+-- A crossing may add the spot where it comes out, { uiMapID, x, y, uiMapID it leads to, x, y }, when the
+-- two zone maps don't line up there (a tunnel): it is then two points joined by a short hop.
 -- One point per way through; it counts in both zones (Travel.lua). Every point was measured in-game
 -- for this addon (Dec 2026), by hovering the road, pass, gate or lift on the Blizzard world map of the
 -- first zone and reading the cursor position. A few yards off doesn't matter: a route only needs to
@@ -22,10 +24,10 @@ ns.CROSSINGS = {
 	{ 1435, 33.1, 75.2, 1419 },  -- Swamp of Sorrows to Blasted Lands
 	{ 1428, 30.0, 43.5, 1427 },  -- Burning Steppes to Searing Gorge (through Blackrock Mountain)
 	{ 1427, 78.4, 16.6, 1432 },  -- Searing Gorge to Loch Modan (the gate)
-	{ 1427, 67.7, 53.2, 1418 },  -- Searing Gorge to Badlands (at Grimesilt Dig Site, inside the zone)
-	{ 1432, 18.6, 17.1, 1437 },  -- Loch Modan to Wetlands (North Gate Pass)
-	{ 1432, 47.2, 82.1, 1418 },  -- Loch Modan to Badlands
-	{ 1432, 20.9, 64.5, 1426 },  -- Loch Modan to Dun Morogh
+	{ 1427, 67.7, 53.2, 1418, 6.6, 61.6 },  -- Searing Gorge to Badlands (at Grimesilt Dig Site, inside the zone; comes out at the south end of the Badlands road)
+	{ 1432, 25.0, 9.3, 1437, 54.1, 71.8 },  -- Loch Modan to Wetlands (North Gate Pass; comes out at the Dun Algaz tunnel)
+	{ 1432, 47.2, 82.1, 1418, 48.9, 12.8 },  -- Loch Modan to Badlands (comes out at the north end of the Badlands road)
+	{ 1432, 18.5, 16.6, 1426 },  -- Loch Modan to Dun Morogh (the tunnel)
 	{ 1426, 52.2, 36.8, 1455 },  -- Dun Morogh to Ironforge
 	{ 1437, 51.1, 11.5, 1417 },  -- Wetlands to Arathi Highlands (Thandol Span road north of Dun Modr)
 	{ 1417, 21.0, 30.4, 1424 },  -- Arathi Highlands to Hillsbrad Foothills (gate in Thoradin's Wall)
