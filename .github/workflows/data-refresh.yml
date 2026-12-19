@@ -128,7 +128,13 @@ jobs:
           gh pr create --base "$GITHUB_REF_NAME" --head "$branch" \
             --title "Data refresh ($date): $(echo $names | tr ' ' ',')" \
             --body "Automatic data refresh from the daily workflow (run $GITHUB_RUN_ID)."
-          gh pr merge "$branch" --rebase --delete-branch
+          gh pr merge "$branch" --rebase
+
+          # Delete the branch a little later: removing it the instant the PR opens left the
+          # pull_request run (Lint, skipped for these branches) with a ref that no longer existed
+          # and showed up as a red "workflow file issue" run.
+          sleep 20
+          git push origin --delete "$branch"
 
           if [ -z "$tags" ]; then exit 0; fi
 
