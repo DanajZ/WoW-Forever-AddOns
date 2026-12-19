@@ -15,6 +15,7 @@ Data\Crossings.lua
 Data\Roads.lua
 Core.lua
 Travel.lua
+Recorder.lua
 Places.lua
 Quests.lua
 Route.lua

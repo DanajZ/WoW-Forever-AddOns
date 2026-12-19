@@ -47,7 +47,7 @@ local function BuildPanel()
 	panel:SetScript("OnShow", RefreshAll)
 
 	-- Everything below the title scrolls: the list is taller than the Settings window.
-	-- ScrollFrameTemplate has the thin MinimalScrollBar that Settings uses (as GiltEdge's panel).
+	-- ScrollFrameTemplate has the thin MinimalScrollBar that Settings uses.
 	local ok, scroll = pcall(CreateFrame, "ScrollFrame", nil, panel, "ScrollFrameTemplate")
 	local barShift = 0
 	if not (ok and scroll) then
@@ -107,6 +107,8 @@ local function BuildPanel()
 	Section("Route")
 	Check("useFlights", "Use flight paths", "Fly between the flight points you know when that's faster than riding.", Rebuild)
 	Check("allFlightPaths", "Plan as if every flight path were known", "For planning ahead: use every flight point of your faction, even ones you haven't discovered.", Rebuild, 40)
+	Check("recordPaths", "Record the roads you walk", "Learn where you run and ride on the ground (not flying, swimming, falling or on a flight path), to check and extend the built-in roads. Only counts per 30-yard square are kept, in your saved variables. /qcart paths lists what it learned.", ns.Recorder.Refresh)
+	Check("learnedSpeeds", "Use your own average speeds", "Plan with how fast this character really goes: on foot, mounted and on flight paths, as a running average that follows a mount upgrade or a flight speed talent. Until enough has been seen the built-in speeds are used. /qcart paths shows them.", function() ns.Recorder.Refresh() Rebuild() end)
 	Check("useTransports", "Use boats, zeppelins and the tram", "Cross to other continents and islands by boat, zeppelin or the Deeprun Tram.", Rebuild)
 	Check("autoPrereqs", "Add the quests a quest needs first", "Adding a quest also adds earlier quests of its chain you haven't done.")
 	Check("skipDungeons", "Leave out dungeon and raid quests", "Keep them in your list (marked as left out) but don't route them, for when you're questing solo. Otherwise what has to be done inside a dungeon is one step at its entrance.", Rebuild)

@@ -29,7 +29,8 @@ local MOUNT_LEVEL = 40          -- "by level": a 60% mount from this level
 local MOUNT_SPEED = 7 * 1.6
 local WALK_DETOUR = 1.3         -- roads, hills and mobs: the way on foot is longer than the straight line
 local CROSS_PENALTY = 2.5       -- a straight line between zones with no known crossing counts this much longer
-local FLIGHT_SPEED = 29         -- yards/second along the straight line between flight points (GiltEdge's measured default)
+local FLIGHT_SPEED = 29         -- yards/second along the straight line between flight points, until your own flights have taught a better figure (Recorder.lua)
+local speedSource = "default"   -- where the flight speed in use came from, for /qcart debug
 local FLIGHT_OVERHEAD = 25      -- talking to the flight master, take-off and landing, seconds
 local NEAR_HUBS = 8             -- hubs tried at each end of a trip (those you can walk to, nearest first)
 T.UNREACHABLE = 1e6             -- no known way there (another continent without transport)
@@ -106,10 +107,29 @@ function T.Distance(a, b)
 	return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
 end
 
+-- Flight speed in yards/second: the default, or (option "Use your own average speeds") the average
+-- of this character's own flights (Recorder.lua)
+function T.FlightSpeed()
+	speedSource = "default"
+	if ns.db.learnedSpeeds then
+		local learned = ns.Recorder.Speed("taxi")
+		if learned then
+			speedSource = "your flights"
+			return learned
+		end
+	end
+	return FLIGHT_SPEED
+end
+
 function T.GroundSpeed()
 	local speed = ns.db.travelSpeed
 	if type(speed) == "number" and speed > 0 then return speed end
-	return UnitLevel("player") >= MOUNT_LEVEL and MOUNT_SPEED or WALK_SPEED
+	local mounted = UnitLevel("player") >= MOUNT_LEVEL
+	if ns.db.learnedSpeeds then
+		local learned = ns.Recorder.Speed(mounted and "mount" or "foot")
+		if learned then return learned end
+	end
+	return mounted and MOUNT_SPEED or WALK_SPEED
 end
 
 -- Whether you can walk straight from a to b: same continent, and a zone in common (a crossing is
@@ -129,7 +149,7 @@ end
 ---------------------------------------------------------------------------
 -- hub = { kind = "taxi" | "dock" | "cross", name, w = { c, x, y, z [, z2] } }
 local hubs, cost, nextHop, mode   -- built on first use, dropped by T.Reset()
-local speed
+local speed, flightSpeed
 local nearCache = setmetatable({}, { __mode = "k" })
 local roadNodes, roadLinks            -- roads: [zone] = hub indices, ["i:j"] = joined; built with the hubs
 local roadNear = setmetatable({}, { __mode = "k" })   -- [position] = { [zone] = nearest road hub }
@@ -427,7 +447,7 @@ local function Walkable(a, b, ha, hb)
 end
 
 local function Build()
-	speed = T.GroundSpeed()
+	speed, flightSpeed = T.GroundSpeed(), T.FlightSpeed()
 	hubs = {}
 	wipe(roadNear)
 	local links = {}
@@ -450,7 +470,7 @@ local function Build()
 				local a, b = hi.w, hj.w
 				if Walkable(a, b, hi, hj) then c, m = Walk(a, b, speed), "walk" end
 				if hi.kind == "taxi" and hj.kind == "taxi" and a.c == b.c then
-					local fly = FLIGHT_OVERHEAD + math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) / FLIGHT_SPEED
+					local fly = FLIGHT_OVERHEAD + math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) / flightSpeed
 					if fly < c then c, m = fly, "fly" end
 				end
 			end
@@ -604,7 +624,7 @@ function T.FlyingLeg(a, b)
 	if not (a and b) then return nil end
 	local d = T.Distance(a, b)
 	if not d then return T.Leg(a, b) end
-	return { cost = d / FLIGHT_SPEED, parts = { { mode = "walk", from = a, to = b, points = { a, b } } }, flying = true }
+	return { cost = d / T.FlightSpeed(), parts = { { mode = "walk", from = a, to = b, points = { a, b } } }, flying = true }
 end
 
 local VERB = { fly = "Fly", boat = "Take the boat", zeppelin = "Take the zeppelin", tram = "Take the tram" }
@@ -669,6 +689,7 @@ function T.Describe(full)
 	out[#out + 1] = ("travel: ground %.1f yd/s, flight master opened %s, flights %s (%d of %d flight points known, %d retired skipped, from %d maps, %d without flight data%s), transports %s (%d docks), %d zone crossings"):format(
 		speed, tostring(T.FlightMasterOpened()), tostring(ns.db.useFlights), taxiCounts.known, taxiCounts.total, taxiCounts.dead or 0, taxiCounts.maps,
 		taxiCounts.unlearned or 0, ns.db.allFlightPaths and ", all assumed known" or "", tostring(ns.db.useTransports), docks, crossCount)
+	out[#out + 1] = ("flight speed: %.1f yd/s (%s)"):format(flightSpeed, speedSource)
 	if full then
 		for i, h in ipairs(hubs) do
 			out[#out + 1] = ("%d. %s %s  c%s %.0f,%.0f  in %s%s"):format(i, h.kind, h.name, tostring(h.w.c), h.w.x, h.w.y,
