@@ -1,5 +1,6 @@
 # Resource Survey changelog (formerly FarmPlanner)
 
+- Data: Forever drop rates from Everloot refreshed, so farming routes and drop chances reflect the latest reports. (2026-12-19)
 - Data: Forever drop rates from Everloot refreshed (2026-12-14).
 - Fix: on tall recipes (many reagents plus an enchant slot, such as Enchant Weapon - Revelation) the Farm Reagents button crowded the bottom of the recipe, where Auctionator puts its "To Craft" line. For those recipes the button now moves to the bottom bar, left of the Create / Enchant buttons. `/survey debug` shows where it is.
 - Fix: routes could send you to a vendor that doesn't sell the item on Forever (the vendor lists are Classic's, from QuestieDB). Resource Survey now remembers what each vendor you open sells, account-wide: a vendor seen without the item is left out of routes and the planner, one seen selling it is added, and when a route stop's vendor turns out not to have something, the route is rebuilt on the spot (with a chat line saying so).
