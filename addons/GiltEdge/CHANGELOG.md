@@ -1,5 +1,7 @@
 # Gilt Edge changelog (formerly ForeverUI)
 
+- Fix: the flight progress bar showed an 8 hour flight time. A flight that was in progress when you logged out saved the time since take-off, offline time included, as that route's duration. Flights longer than 30 minutes, or with an impossible speed along the route, are no longer learned, a flight you logged out in the middle of counts from the relog and never replaces the saved time (the last good time for the route is kept; only an uninterrupted flight updates it), and wrong values already saved are dropped when you log in.
+
 - Fix: the XP numbers on the player frame ran past the frame's border at higher levels (e.g. "178,062 / 209,800"). When the full numbers don't fit next to the percent they're now abbreviated ("178 K / 210 K").
 - Health text: new option "Always show my health and mana numbers" on the Player Frame tab, so you don't have to mouse over the bars: your health total at full health shows all the time, and your mana (or rage, energy) bar gets the same layout (value at the left and percent at the right below full, the total at full). Off by default; `/gilt health always on | off`.
 - Fix: with the reagent bag shown inside the combined bags, left-clicking a bag on the bag slots bar under the window closed the combined bags but opened the reagent bag (e.g. a Box of Souls) in its own window. Closing the combined bags now closes that hidden window too.
