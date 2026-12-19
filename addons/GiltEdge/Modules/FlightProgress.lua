@@ -21,6 +21,8 @@ local DEFAULT_SPEED = 29   -- yards/second along the straight-line route, until 
 local ARRIVE_YARDS = 250   -- landing this close to the destination counts as a finished flight
 local START_WAIT = 15      -- seconds to wait for the flight to start after picking a destination
 local TICK = 0.1
+local MAX_FLIGHT = 1800     -- seconds: no real flight is longer; anything above is a logout or sleep mid-flight
+local MIN_SPEED, MAX_SPEED = 8, 80   -- yards/second along the route: outside this a duration is not a real flight
 
 local M = {
 	key = "flightProgress",
@@ -390,6 +392,9 @@ local function FinishFlight()
 	local arrived = flight.key and not flight.early
 		and (flight.toDest == nil or flight.toDest <= ARRIVE_YARDS)
 		and duration > 5
+		and duration <= MAX_FLIGHT   -- a flight that spanned a logout or the computer sleeping
+		and not flight.unreliable
+		and (flight.length <= 0 or (flight.length / duration >= MIN_SPEED and flight.length / duration <= MAX_SPEED))
 	if arrived then
 		data.times[flight.key] = math.floor(duration + 0.5)
 		if flight.length > 0 and not flight.resumed then
@@ -464,6 +469,11 @@ function M.OnLogin(savedDB)
 	data = GiltEdgeDB.flightData
 	if type(data.times) ~= "table" then data.times = {} end
 	if type(data.speed) ~= "number" then data.speed = 0 end
+	-- drop wrong values saved by older versions (a flight left running across a logout saved hours)
+	for key, secs in pairs(data.times) do
+		if type(secs) ~= "number" or secs <= 0 or secs > MAX_FLIGHT then data.times[key] = nil end
+	end
+	if data.speed ~= 0 and (data.speed < MIN_SPEED or data.speed > MAX_SPEED) then data.speed = 0 end
 
 	CreateBar()
 	driver = CreateFrame("Frame")
@@ -500,8 +510,13 @@ function M.OnLogin(savedDB)
 		flight = cur
 		local elapsed = time() - cur.startTime
 		if math.abs((GetTime() - (cur.startGT or 0)) - elapsed) > 3 then
-			cur.startGT = GetTime() - elapsed -- after a relog GetTime has moved on
+			-- Logged out mid-flight (a /reload keeps GetTime going, a relog doesn't): this flight is never
+			-- learned from, so the last time saved for the route stays as it was. The bar keeps the real
+			-- time since take-off, unless that is longer than any flight (hours offline): then it counts from now.
+			cur.unreliable = true
+			if elapsed > MAX_FLIGHT then cur.startGT = GetTime() end
 		end
+		if elapsed > MAX_FLIGHT then cur.unreliable = true end
 		cur.resumed = true
 		cur.length = cur.length or 0
 		Watch()

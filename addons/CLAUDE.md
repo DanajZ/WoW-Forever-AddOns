@@ -25,9 +25,11 @@ Both defaults are the same measured figure (29 yd/s). If one is re-measured, cha
 - The two speeds are not the same number on purpose: GiltEdge needs the speed along the path for its
   progress bar, Quest Cartography needs the straight-line speed between two flight points, because that is
   what its planner multiplies by distance.
-- GiltEdge keeps every recorded flight time, including wrong ones (a 3,143 s and a 31,920 s entry were
-  seen, from leaving the game open mid-flight). Quest Cartography ignores observations more than 2x away
-  from its average. Port that check to GiltEdge if its per-route times are ever relied on elsewhere.
+- GiltEdge once kept wrong flight times (a 3,143 s and a 31,920 s entry were seen, from a logout or
+  sleep mid-flight). It now rejects flights over 30 minutes or outside 8-80 yd/s along the route, drops
+  such values on login, and doesn't learn from a flight resumed after a long logout. Quest Cartography
+  checks the other way: its flight is in memory only (a relog starts a new one), it accepts 8-80 yd/s and
+  ignores observations more than 2x away from its average.
 - Quest Cartography also learns ground speeds and where you walk (`Recorder.lua`); GiltEdge has no
   counterpart.
 

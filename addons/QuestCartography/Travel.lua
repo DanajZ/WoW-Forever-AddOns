@@ -402,6 +402,219 @@ local function AddRoads(list)
 	end
 end
 
+-- Learned roads (option "Plan along the roads you walked"): the roads Recorder.lua saw you walk at
+-- least LEARNED_MIN_VISITS times, as hubs of kind "lroad". Unlike Data\Roads.lua they only add
+-- shortcuts: a zone is never restricted to them, so places without a recorded road are still
+-- walked straight. Chains of cells are thinned to a hub every LEARNED_SPACING yards (plus every
+-- junction and dead end), since each hub costs time and memory in the Floyd-Warshall table. When
+-- that still gives more than MAX_LEARNED_HUBS, the spacing grows and then the visits needed rise,
+-- so a lot of recorded road can't freeze the client (the busiest roads are kept).
+-- A recorded cell is { visits, sum of x, sum of y, zone } with x, y in world yards (UnitPosition),
+-- the same space as hub.w, and zone the UiMap id from Travel.ZoneOf, the same as w.z.
+local LEARNED_MIN_VISITS = 2
+local LEARNED_SPACING = 150
+local MAX_LEARNED_HUBS = 200
+local LEARNED_DETOUR = 1.05   -- the recorded line is the real way, so close to what you walk
+local learnedNodes, learnedLinks, learnedComp   -- [zone] = hub indices, ["i:j"] = joined, [hub] = connected piece
+local learnedNear = setmetatable({}, { __mode = "k" })
+local learnedCount = { nodes = 0, links = 0, pieces = 0, minVisits = LEARNED_MIN_VISITS, spacing = LEARNED_SPACING, tooMany = false }
+
+local function AddLearnedRoads(list)
+	learnedNodes, learnedLinks, learnedComp = nil, nil, nil
+	learnedCount.nodes, learnedCount.links, learnedCount.pieces, learnedCount.tooMany = 0, 0, 0, false
+	local links = {}
+	local data = ns.db.useLearnedRoads and ns.cdb and ns.cdb.pathData
+	local l = type(data) == "table" and data.ground
+	if type(l) ~= "table" or type(l.edges) ~= "table" or type(l.cells) ~= "table" then return links end
+
+	local pos = {}
+	local function Pos(key)
+		local p = pos[key]
+		if p == nil then
+			p = false
+			local cell = l.cells[key]
+			local c = tonumber(key:match("^(%-?%d+):"))
+			if cell and c and (cell[1] or 0) > 0 and (cell[4] or 0) ~= 0 and C_Map.GetMapInfo(cell[4]) then
+				p = { c = c, x = cell[2] / cell[1], y = cell[3] / cell[1], z = cell[4] }
+			end
+			pos[key] = p
+		end
+		return p or nil
+	end
+	local function EdgeKey(a, b) return a < b and (a .. "|" .. b) or (b .. "|" .. a) end
+	local function Dist(a, b) return math.sqrt((pos[a].x - pos[b].x) ^ 2 + (pos[a].y - pos[b].y) ^ 2) end
+
+	-- chains { from cell, to cell, yards } between the kept cells, and how many cells are kept
+	local function Chains(minVisits, spacing)
+		local adj = {}
+		for edge, n in pairs(l.edges) do
+			if n >= minVisits then
+				local k1, k2 = edge:match("^(.-)|(.+)$")
+				local p1, p2 = k1 and Pos(k1), k2 and Pos(k2)
+				if p1 and p2 and p1.c == p2.c and p1.z == p2.z then
+					adj[k1] = adj[k1] or {}
+					adj[k2] = adj[k2] or {}
+					tinsert(adj[k1], k2)
+					tinsert(adj[k2], k1)
+				end
+			end
+		end
+		local keep, seen, chains = {}, {}, {}
+		for k, nb in pairs(adj) do
+			if #nb ~= 2 then keep[k] = true end
+		end
+		local function Trace(start, first)
+			if seen[EdgeKey(start, first)] then return end
+			local anchor, acc, prev, cur = start, 0, start, first
+			while true do
+				seen[EdgeKey(prev, cur)] = true
+				acc = acc + Dist(prev, cur)
+				if keep[cur] then
+					chains[#chains + 1] = { anchor, cur, acc }
+					return
+				end
+				if acc >= spacing then
+					keep[cur] = true
+					chains[#chains + 1] = { anchor, cur, acc }
+					anchor, acc = cur, 0
+				end
+				local nb = adj[cur]
+				prev, cur = cur, (nb[1] == prev) and nb[2] or nb[1]
+			end
+		end
+		for k, nb in pairs(adj) do
+			if keep[k] then
+				for _, other in ipairs(nb) do Trace(k, other) end
+			end
+		end
+		for k, nb in pairs(adj) do   -- loops with no junction or end
+			for _, other in ipairs(nb) do
+				if not seen[EdgeKey(k, other)] then
+					keep[k] = true
+					Trace(k, other)
+				end
+			end
+		end
+		local n = 0
+		for _ in pairs(keep) do n = n + 1 end
+		return chains, n
+	end
+
+	local minVisits, spacing = LEARNED_MIN_VISITS, LEARNED_SPACING
+	local chains, count = Chains(minVisits, spacing)
+	local tries = 0
+	while count > MAX_LEARNED_HUBS and tries < 8 do
+		tries = tries + 1
+		if tries <= 4 then spacing = spacing * 1.6 else minVisits = minVisits + 1 end
+		chains, count = Chains(minVisits, spacing)
+	end
+	learnedCount.minVisits, learnedCount.spacing = minVisits, math.floor(spacing)
+	if count > MAX_LEARNED_HUBS then
+		learnedCount.tooMany = true
+		return links
+	end
+
+	learnedNodes, learnedLinks, learnedComp = {}, {}, {}
+	local at = {}
+	local function Hub(key)
+		local idx = at[key]
+		if not idx then
+			local p = pos[key]
+			list[#list + 1] = { kind = "lroad", name = "road", idx = #list + 1, w = { c = p.c, x = p.x, y = p.y, z = p.z } }
+			idx = #list
+			at[key] = idx
+			learnedNodes[p.z] = learnedNodes[p.z] or {}
+			tinsert(learnedNodes[p.z], idx)
+			learnedCount.nodes = learnedCount.nodes + 1
+		end
+		return idx
+	end
+	-- two chains between the same two hubs: the shorter one counts
+	local byId = {}
+	for _, ch in ipairs(chains) do
+		local i, j = Hub(ch[1]), Hub(ch[2])
+		if i ~= j then
+			local id = math.min(i, j) .. ":" .. math.max(i, j)
+			local old = byId[id]
+			if not old then
+				byId[id] = { i = i, j = j, time = ch[3] * LEARNED_DETOUR / speed, kind = "walk", force = true }
+			else
+				old.time = math.min(old.time, ch[3] * LEARNED_DETOUR / speed)
+			end
+		end
+	end
+	local parent = {}
+	local function Find(x)
+		while parent[x] and parent[x] ~= x do
+			parent[x] = parent[parent[x]] or parent[x]
+			x = parent[x]
+		end
+		return x
+	end
+	for _, idxs in pairs(learnedNodes) do
+		for _, i in ipairs(idxs) do parent[i] = i end
+	end
+	for id, link in pairs(byId) do
+		learnedLinks[id] = true
+		learnedCount.links = learnedCount.links + 1
+		links[#links + 1] = link
+		parent[Find(link.i)] = Find(link.j)
+	end
+	local pieces = {}
+	for i in pairs(parent) do
+		local root = Find(i)
+		if not pieces[root] then
+			pieces[root] = true
+			learnedCount.pieces = learnedCount.pieces + 1
+		end
+		learnedComp[i] = root
+	end
+	return links
+end
+
+-- The hubs of learned roads a place joins in a zone: the nearest hub of each connected piece of road,
+-- so a short stub next to it doesn't cut it off from the main road
+local function NearestLearned(w, zone)
+	local per = learnedNear[w]
+	if not per then
+		per = {}
+		learnedNear[w] = per
+	end
+	local best = per[zone]
+	if best == nil then
+		best = {}
+		local dist, byComp = {}, {}
+		for _, i in ipairs(learnedNodes and learnedNodes[zone] or {}) do
+			local r = hubs[i].w
+			local dd = (r.x - w.x) ^ 2 + (r.y - w.y) ^ 2
+			local comp = learnedComp[i]
+			if not dist[comp] or dd < dist[comp] then
+				if byComp[comp] then best[byComp[comp]] = nil end
+				dist[comp] = dd
+				byComp[comp] = i
+				best[i] = true
+			end
+		end
+		per[zone] = best
+	end
+	return best
+end
+
+-- Learned roads are walked along their links, and joined from a place at the nearest hub of each
+-- piece of road; hubs and places that aren't learned roads are not held back by them
+local function LearnedAllows(zone, a, b, ha, hb)
+	if not (learnedNodes and learnedNodes[zone]) then return true end
+	local ra, rb = ha and ha.kind == "lroad", hb and hb.kind == "lroad"
+	if ra and rb then
+		return learnedLinks[math.min(ha.idx, hb.idx) .. ":" .. math.max(ha.idx, hb.idx)] == true
+	elseif ra then
+		return NearestLearned(b, zone)[ha.idx] == true
+	elseif rb then
+		return NearestLearned(a, zone)[hb.idx] == true
+	end
+	return true
+end
+
 -- The road point nearest to a position, for a zone that has roads
 local function NearestRoad(w, zone)
 	local per = roadNear[w]
@@ -427,6 +640,7 @@ end
 -- walk from a place or crossing to its nearest road point, along the road, and off it at the other end
 local function ZoneAllows(zone, a, b, ha, hb)
 	if not (roadNodes and roadNodes[zone]) then return true end
+	if (ha and ha.kind == "lroad") or (hb and hb.kind == "lroad") then return true end   -- LearnedAllows decides
 	local ra, rb = ha and ha.kind == "road", hb and hb.kind == "road"
 	if ra and rb then
 		return roadLinks[math.min(ha.idx, hb.idx) .. ":" .. math.max(ha.idx, hb.idx)] == true
@@ -441,8 +655,8 @@ end
 local function Walkable(a, b, ha, hb)
 	if a.c ~= b.c then return false end
 	if not (a.z and b.z) then return true end
-	if a.z and (a.z == b.z or a.z == b.z2) and ZoneAllows(a.z, a, b, ha, hb) then return true end
-	if a.z2 and (a.z2 == b.z or a.z2 == b.z2) and ZoneAllows(a.z2, a, b, ha, hb) then return true end
+	if a.z and (a.z == b.z or a.z == b.z2) and ZoneAllows(a.z, a, b, ha, hb) and LearnedAllows(a.z, a, b, ha, hb) then return true end
+	if a.z2 and (a.z2 == b.z or a.z2 == b.z2) and ZoneAllows(a.z2, a, b, ha, hb) and LearnedAllows(a.z2, a, b, ha, hb) then return true end
 	return false
 end
 
@@ -450,11 +664,13 @@ local function Build()
 	speed, flightSpeed = T.GroundSpeed(), T.FlightSpeed()
 	hubs = {}
 	wipe(roadNear)
+	wipe(learnedNear)
 	local links = {}
 	if ns.db.useFlights then AddTaxiHubs(hubs) end
 	if ns.db.useTransports then links = AddDocks(hubs) end
 	for _, l in ipairs(AddCrossings(hubs)) do links[#links + 1] = l end
 	AddRoads(hubs)
+	for _, l in ipairs(AddLearnedRoads(hubs)) do links[#links + 1] = l end
 	local n = #hubs
 	cost, nextHop, mode = {}, {}, {}
 	local INF = T.UNREACHABLE
@@ -479,7 +695,7 @@ local function Build()
 		end
 	end
 	for _, l in ipairs(links) do
-		if l.time < cost[l.i][l.j] then
+		if l.force or l.time < cost[l.i][l.j] then
 			cost[l.i][l.j], cost[l.j][l.i] = l.time, l.time
 			mode[l.i][l.j], mode[l.j][l.i] = l.kind, l.kind
 			nextHop[l.i][l.j], nextHop[l.j][l.i] = l.j, l.i
@@ -513,6 +729,7 @@ function T.Reset()
 	hubs = nil
 	wipe(nearCache)
 	wipe(roadNear)
+	wipe(learnedNear)
 end
 
 local function Ready()
@@ -690,6 +907,10 @@ function T.Describe(full)
 		speed, tostring(T.FlightMasterOpened()), tostring(ns.db.useFlights), taxiCounts.known, taxiCounts.total, taxiCounts.dead or 0, taxiCounts.maps,
 		taxiCounts.unlearned or 0, ns.db.allFlightPaths and ", all assumed known" or "", tostring(ns.db.useTransports), docks, crossCount)
 	out[#out + 1] = ("flight speed: %.1f yd/s (%s)"):format(flightSpeed, speedSource)
+	out[#out + 1] = ("learned roads: %s, %d hubs in %d pieces, %d links (edges walked %d times or more, a hub every %d yd)%s"):format(
+		ns.db.useLearnedRoads and "on" or "off", learnedCount.nodes, learnedCount.pieces, learnedCount.links,
+		learnedCount.minVisits, learnedCount.spacing,
+		learnedCount.tooMany and (" - TOO MANY: over %d hubs even when thinned, not used"):format(MAX_LEARNED_HUBS) or "")
 	if full then
 		for i, h in ipairs(hubs) do
 			out[#out + 1] = ("%d. %s %s  c%s %.0f,%.0f  in %s%s"):format(i, h.kind, h.name, tostring(h.w.c), h.w.x, h.w.y,

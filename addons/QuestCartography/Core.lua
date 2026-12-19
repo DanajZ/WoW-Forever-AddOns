@@ -21,6 +21,7 @@ local DEFAULTS = {
 	useTransports = true,   -- route through boats, zeppelins and the tram
 	learnedSpeeds = false,  -- plan with this character's own average speeds on foot, mounted and on flights (Recorder.lua)
 	recordPaths = false,    -- learn the roads you walk (Recorder.lua), to check and extend Data\Roads.lua
+	useLearnedRoads = false, -- plan along the roads you walked at least twice (Recorder.lua data, used in Travel.lua)
 	allFlightPaths = false, -- plan as if every flight path of your faction were known
 	autoPrereqs = true,     -- adding a quest also adds the quests it needs first
 	skipDungeons = false,   -- leave dungeon and raid quests out of the route
