@@ -1,6 +1,7 @@
 # World Gazetteer changelog (formerly ForeverDB)
 
 - Data: Forever drop rates from Everloot refreshed. Install the latest World Gazetteer Data as well for quest, NPC and item data. (2026-12-19)
+- Data: Forever drop rates from Everloot refreshed. Install the latest World Gazetteer Data as well for quest, NPC and item data. (2026-12-19)
 - Fix (data): removed the quest Blackhand's Command, which doesn't seem to exist on Forever, so it is no longer listed or routed.
 - Data: quests list the materials the item they hand you takes to use (Fire Plume Forged: 2 Thorium Bar), for Quest Cartography. Needs World Gazetteer Data from the same day.
 - Data: Forever drop rates from Everloot refreshed (2026-12-14). Quests, NPCs and items come with World Gazetteer Data 1.0.4.
