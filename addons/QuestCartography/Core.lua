@@ -19,6 +19,8 @@ local DEFAULTS = {
 	enabled = false,        -- master switch: nothing shows or runs until /qcart enable (or the options panel)
 	useFlights = true,      -- route through flight paths you know
 	useTransports = true,   -- route through boats, zeppelins and the tram
+	learnedSpeeds = false,  -- plan with this character's own average speeds on foot, mounted and on flights (Recorder.lua)
+	recordPaths = false,    -- learn the roads you walk (Recorder.lua), to check and extend Data\Roads.lua
 	allFlightPaths = false, -- plan as if every flight path of your faction were known
 	autoPrereqs = true,     -- adding a quest also adds the quests it needs first
 	skipDungeons = false,   -- leave dungeon and raid quests out of the route
@@ -157,6 +159,8 @@ local HELP = {
 	"/qcart options  - the options panel",
 	"/qcart debug  - data, flight points, the last route calculation and the last error",
 	"/qcart debug travel  - every flight point, dock and link the route can use",
+	"/qcart paths [air]  - what was learned from how you move: your average speeds, and the most used roads (or flight routes) in this zone",
+	"/qcart paths on | off  - record the roads you walk; /qcart paths reset clears them; /qcart paths speeds reset forgets your average speeds",
 }
 
 -- What /qcart debug shows, as lines; logLines: how many of the newest log entries (all: #ns.log)
@@ -250,6 +254,23 @@ SlashCmdList.QUESTCARTOGRAPHY = function(msg)
 		else
 			Debug()
 		end
+	elseif cmd == "paths" then
+		local arg = rest:lower()
+		if arg == "on" or arg == "off" then
+			ns.db.recordPaths = arg == "on"
+			ns.Recorder.Refresh()
+			ns.Print("recording the roads you walk: " .. arg .. ".")
+		elseif arg == "reset" then
+			ns.Recorder.ResetPaths()
+			ns.Print("learned roads cleared.")
+		elseif arg == "speeds reset" then
+			ns.Recorder.ResetSpeeds()
+			ns.Travel.Reset()
+			ns.Print("average speeds forgotten.")
+		else
+			ns.Print("paths")
+			for _, line in ipairs(ns.Recorder.Describe(arg)) do print("  " .. line) end
+		end
 	elseif cmd == "options" or cmd == "config" then
 		ns.Options.Open()
 	elseif NeedsEnabled() then
@@ -317,6 +338,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		ns.SafeCall("tracker", ns.Tracker.Init)
 		ns.SafeCall("map overlay", ns.MapOverlay.Init)
 		ns.SafeCall("plan", ns.Plan.Init)
+		ns.SafeCall("recorder", ns.Recorder.Init)
 	elseif event == "PLAYER_LOGOUT" then
 		pcall(SaveDebug)
 	end
